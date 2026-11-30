@@ -207,7 +207,7 @@ spec:
       value: none
     - name: OTEL_LOGS_EXPORTER
       value: none
-    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b2@sha256:07b31dd459eac3556f8c8c9afc5fe03e90a8fd06c58f79d9a727bfb9add9a3af
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b2@sha256:6d66475844ad43a6ce153f55109496660a1958f74c2e61372c977431d31aa459
   sampler:
     argument: '1.0'
     type: parentbased_traceidratio
