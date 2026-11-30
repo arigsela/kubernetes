@@ -195,7 +195,7 @@ spec:
               # The FULL python image (not -slim): it ships git, which gather and verify run on the
               # clones. gh is fetched at a pinned version and sha256-checked by the script itself,
               # only when a run investigates.
-              image: python:3.14@sha256:a7097ae62ea4cf4fec036282cbf97f0d0b7b4f9cb286277951115fb30442527d
+              image: python:3.14@sha256:3d1b3b9decb8ee0a344593fa3418654d731ac2ca4b0e43f04f5842fe2471521e
               command: ["python", "-u", "-B", "/opt/bug-investigator-trigger/bug_investigator_trigger.py"]
               env:
                 - name: RUN_ID
