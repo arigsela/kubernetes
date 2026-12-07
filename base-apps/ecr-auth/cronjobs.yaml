@@ -24,7 +24,7 @@ spec:
           serviceAccountName: ecr-credentials-sync
           containers:
           - name: ecr-credentials-sync
-            image: heyvaldemar/aws-kubectl:latest@sha256:a33ca0ce86ff0e558e729ebc2306f89435ef1f11da8285ba0acdb8ed832e23d4
+            image: heyvaldemar/aws-kubectl:latest@sha256:a6422ee453439a99d06c31f7aff956dc15e3765d5b2d0b47f1303014628d6026
             env:
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
