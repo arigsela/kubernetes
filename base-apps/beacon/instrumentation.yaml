@@ -28,7 +28,7 @@ spec:
     type: parentbased_traceidratio
     argument: "1.0"
   python:
-    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b2@sha256:6d66475844ad43a6ce153f55109496660a1958f74c2e61372c977431d31aa459
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b3@sha256:a7ded29acf700c2177af8f655281d6f98254762dfe3da4adb4945845b8602f21
     env:
       # Log lines get trace_id=..., which Grafana links to Tempo (beacon §T.43). The httpx
       # logger stays at WARNING all the same (beacon_core.logs.setup, beacon §V.45).
