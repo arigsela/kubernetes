@@ -70,8 +70,8 @@ spec:
           # Uploads the database dumps; smoke-run on a node by beacon-smoke (beacon §V.18).
           AWS_CLI = ("public.ecr.aws/aws-cli/aws-cli:2.39.3"
                      "@sha256:d557b3524475d70dd3104cf44d96568ee3188897b73a6ece2b37aa50e1af362f")
-          PY_LAYER = ("ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b2"
-                      "@sha256:6d66475844ad43a6ce153f55109496660a1958f74c2e61372c977431d31aa459")
+          PY_LAYER = ("ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b3"
+                      "@sha256:a7ded29acf700c2177af8f655281d6f98254762dfe3da4adb4945845b8602f21")
           OTEL = "http://otel-collector.tracing.svc.cluster.local:4318"
           SELF_HOSTS = "dex.arigsela.com,beacon.arigsela.com"
           # beacon's fault flags (beacon §I.flags), every one off: faults are injected on homelab only.
