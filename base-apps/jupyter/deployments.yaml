@@ -77,7 +77,7 @@ spec:
         #     context, which the API server authenticates against Dex.
         # Neither the Gateway nor any other pod can reach 8888 directly.
         - name: jupyter
-          image: quay.io/jupyter/scipy-notebook@sha256:930631cbbdacb3e7e1dea72a28f20f694e641475534ebdf4a16964b62fcd562c
+          image: quay.io/jupyter/scipy-notebook@sha256:f0e5673fea90aeef9e25b8740bca9966cc9e773eed171ff5c4bb27c4eb640f21
           env:
             # Jupyter's native token auth, kept as the inner layer. The browser
             # never types it: oauth2-proxy injects it after the GitHub login.
