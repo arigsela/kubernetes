@@ -44,7 +44,7 @@ spec:
       containers:
         - name: taskboard
           # The dispatcher's image and digest; Renovate keeps both pinned (pinDigests for base-apps).
-          image: python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          image: python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
           command: ["python", "-u", "/opt/taskboard/server.py"]
           env:
             - name: PORT
@@ -134,7 +134,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: traffic
-          image: python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          image: python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
           command: ["python", "-u", "/opt/taskboard/simulate.py"]
           env:
             - name: TASKBOARD_URL
