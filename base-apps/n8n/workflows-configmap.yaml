@@ -781,7 +781,7 @@ data:
           ],
           "parameters": {
             "mode": "runOnceForAllItems",
-            "jsCode": "// Only these keys can be fetched: never accept a raw URL (avoids an open proxy / SSRF).\nconst FEEDS = {\n  'medium-kubernetes': 'https://medium.com/feed/tag/kubernetes',\n  'medium-devops':     'https://medium.com/feed/tag/devops',\n  'netflix-techblog':  'https://netflixtechblog.com/feed',\n  'devops-com':        'https://devops.com/feed/',\n  'reddit-devops':     'https://www.reddit.com/r/devops/.rss',\n  'reddit-sre':        'https://www.reddit.com/r/sre/.rss',\n  'reddit-sysadmin':   'https://www.reddit.com/r/sysadmin/.rss',\n};\nconst key = String($input.first().json.query?.feed || '');\nconst ok = Object.hasOwn(FEEDS, key); // not FEEDS[key]: 'constructor' would pass\nreturn [{ json: { key, url: ok ? FEEDS[key] : null, ok, known: Object.keys(FEEDS) } }];"
+            "jsCode": "// Only these keys can be fetched: never accept a raw URL (avoids an open proxy / SSRF).\nconst FEEDS = {\n  'medium-kubernetes': 'https://medium.com/feed/tag/kubernetes',\n  'medium-devops':     'https://medium.com/feed/tag/devops',\n  'netflix-techblog':  'https://netflixtechblog.com/feed',\n  'devops-com':        'https://devops.com/feed/',\n};\nconst key = String($input.first().json.query?.feed || '');\nconst ok = Object.hasOwn(FEEDS, key); // not FEEDS[key]: 'constructor' would pass\nreturn [{ json: { key, url: ok ? FEEDS[key] : null, ok, known: Object.keys(FEEDS) } }];"
           }
         },
         {

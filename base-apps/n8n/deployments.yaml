@@ -29,7 +29,7 @@ spec:
         # or add a workflow, recompute this — else the pod won't roll and the
         # change won't take effect. (Or just
         # `kubectl rollout restart deploy/n8n -n n8n`.)
-        checksum/workflows: "9c5db30eaa042710"
+        checksum/workflows: "908d8525527ec3f7"
         # The n8n bug-investigator POC workflows (§T.152): sha256 (first 16 hex) of both keys of
         # bug-investigator-workflow-configmap.yaml in sorted-key order. Generated: run
         # scripts/gen-n8n-bug-investigator-workflow.py --repo-root . --write after any change.
