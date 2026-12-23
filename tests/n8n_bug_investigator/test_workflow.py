@@ -273,7 +273,10 @@ def _run_init(tmp_path, fail_poc: bool):
 def test_poc_import_cannot_block_the_pod(tmp_path):
     r, calls = _run_init(tmp_path / "fail", fail_poc=True)
     assert r.returncode == 0, r.stderr
-    assert sum(1 for c in calls if c.startswith("import:workflow --input=/workflows/")) == 6
+    # Every workflow in the main ConfigMap is imported: one missing from the init loop fails here too.
+    main = yaml.safe_load((CM.parent / "workflows-configmap.yaml").read_text())["data"]
+    assert sorted(c for c in calls if c.startswith("import:workflow --input=/workflows/")) == [
+        f"import:workflow --input=/workflows/{k}" for k in sorted(main)]
     assert "bug-investigator POC import failed" in r.stderr
     r, calls = _run_init(tmp_path / "ok", fail_poc=False)
     assert r.returncode == 0 and "bug-investigator POC import failed" not in r.stderr
