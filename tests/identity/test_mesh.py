@@ -85,7 +85,7 @@ def test_everything_that_is_not_the_controller_passes_the_waypoint():
     """The waypoint fronts every Service in kagent; the controller's own calls to the MCP
     servers were refused (403) when this rule was missing (2026-10-13)."""
     ap = _policy()
-    assert any(r.get("to") and r["to"][0]["operation"].get("notPorts") == ["8083"] and "from" not in r
+    assert any(r.get("to") and r["to"][0]["operation"].get("notPorts") == ["8083", "8444"] and "from" not in r
                for r in ap["spec"]["rules"])
 
 
@@ -93,6 +93,15 @@ def test_the_controller_may_call_itself():
     ap = _policy()
     assert any(r.get("from") and r["from"][0]["source"].get("principals") == ["cluster.local/ns/kagent/sa/kagent-controller"]
                for r in ap["spec"]["rules"])
+
+
+def test_controller_tls_port_is_refused():
+    """kagent 1.1 always serves the whole API on 8444 too, over TLS the waypoint cannot read. The
+    controller trusts x-user-id there as on 8083, so no rule may let a caller reach it."""
+    for r in _policy()["spec"]["rules"]:
+        op = r["to"][0]["operation"]
+        assert "8444" not in op.get("ports", []), "no identity can be checked on the TLS port"
+        assert "ports" in op or "8444" in op["notPorts"], "a rule without ports must exclude 8444"
 
 
 def test_dex_rule_requires_email_claim():

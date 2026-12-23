@@ -14,6 +14,9 @@
 #      atenet in ate-system and never traverse the waypoint; this rule covers a worker pod
 #      that calls the controller directly.)
 #   6. Anything that is not the controller: allowed, as before this policy existed.
+#      8444 is the controller too: since kagent 1.1 it serves the SAME API over TLS, which the
+#      waypoint cannot read, so no rule here can check an identity on it. The chart always opens
+#      it and nothing of ours calls it, so no rule allows it: refused for everyone.
 # Backstage presents its projected token since portal v1.5.1 (SPEC T110): it is rule 2.
 # The DENY policy below refuses the runtime's X-Agent-Name header from anyone but the workers
 # and the controller.
@@ -71,7 +74,7 @@ spec:
             ports: ["8083"]
     - to:
         - operation:
-            notPorts: ["8083"]
+            notPorts: ["8083", "8444"]
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
