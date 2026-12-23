@@ -65,5 +65,5 @@ def test_every_loaded_tool_name_is_a_known_server_tool():
 
 def test_remote_registers_the_server():
     remote = one("base-apps/kagent/implementer-mcp-remote.yaml", "RemoteMCPServer", "implementer")
-    assert remote["spec"]["url"] == "http://implementer-mcp.kagent:3000/mcp"
+    assert remote["spec"]["url"] == "http://implementer-mcp.kagent.svc.cluster.local:3000/mcp"
     assert remote["spec"]["protocol"] == "STREAMABLE_HTTP"

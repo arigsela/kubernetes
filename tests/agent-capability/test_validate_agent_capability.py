@@ -28,7 +28,7 @@ GEN_SPEC.loader.exec_module(gen)
 
 API = "api.kagent.dev/v1alpha3"
 REPO = Path(__file__).resolve().parents[2]
-GO_ADK = "ghcr.io/kagent-dev/kagent/golang-adk:1.0.0-alpha14@sha256:" + "0" * 64
+GO_ADK = "ghcr.io/kagent-dev/kagent/golang-adk:1.1.0@sha256:" + "0" * 64
 # A byo image as the taxonomy lists it: repository@sha256:digest, exact (SPEC §V.101).
 DOCS_CHECKER_REPO = "852893458518.dkr.ecr.us-east-2.amazonaws.com/docs-checker"
 DOCS_CHECKER = DOCS_CHECKER_REPO + "@sha256:" + "a" * 64
@@ -545,7 +545,7 @@ def test_foreign_image_harness_is_error(tmp_path):
 def test_unpinned_image_harness_is_error(tmp_path):
     t = [template("reader", "read", tools=["k8s_get_resources"], approval=False)]
     assert run(tmp_path, t, harnesses=[
-        harness("kagent-memory", image="ghcr.io/kagent-dev/kagent/golang-adk:1.0.0-alpha14")]) == 1
+        harness("kagent-memory", image="ghcr.io/kagent-dev/kagent/golang-adk:1.1.0")]) == 1
 
 
 # ------------------------------------------------- fail closed (§V.84)
@@ -606,7 +606,7 @@ def _agent_docs_is_read_only_server_side():
              if vac._key(d) == (vac.BYO_NAMESPACE, "agent-docs")]
     assert len(found) == 1, f"RemoteMCPServer kagent/agent-docs is defined {len(found)} times"
     remote = found[0]
-    assert remote["spec"]["url"] == "http://agent-docs-mcp.kagent:3000/mcp", remote["spec"]["url"]
+    assert remote["spec"]["url"] == "http://agent-docs-mcp.kagent.svc.cluster.local:3000/mcp", remote["spec"]["url"]
     cm = next(d for d in yaml.safe_load_all((kd / "agent-docs-mcp.yaml").read_text())
               if d and d.get("kind") == "ConfigMap")
     gateway = yaml.safe_load(next(iter(cm["data"].values())))

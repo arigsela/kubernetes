@@ -17,7 +17,7 @@ spec:
   # stand, but there is no reason to open the door). The taxonomy classifies them `read`.
   description: Brave web search (read-only, untrusted web content)
   protocol: STREAMABLE_HTTP
-  url: http://brave-search-mcp.kagent:3000/mcp
+  url: http://brave-search-mcp.kagent.svc.cluster.local:3000/mcp
   timeout: 30s
   sseReadTimeout: 5m0s
   terminateOnClose: true

@@ -17,7 +17,7 @@
 # HTTP on :3000 (/mcp and /sse). kagent 1.0.0-alpha14 removed kmcp (kagent#3223), so the shape
 # is declared here instead. The names kmcp used (Deployment, Service, ServiceAccount,
 # ConfigMap, container `mcp-server`) are kept: the RemoteMCPServer `implementer`
-# (implementer-mcp-remote.yaml) binds http://implementer-mcp.kagent:3000/mcp, and the Grafana
+# (implementer-mcp-remote.yaml) binds http://implementer-mcp.kagent.svc.cluster.local:3000/mcp, and the Grafana
 # memory alerts key on the container name.
 #
 # agentgateway reads local.yaml once at start, and a ConfigMap change alone restarts nothing

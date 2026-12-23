@@ -72,14 +72,15 @@ def test_auth_and_substrate(controller_config):
     # checked above), so compare the two endpoints and the two cert paths, not the whole block.
     sub = c["substrate"]
     assert sub["apiEndpoint"] == "dns:///api.ate-system.svc:443"
-    assert sub["routerUrl"] == "http://atenet-router.ate-system.svc:80"
+    assert sub["routerUrl"] == "https://atenet-router.ate-system.svc:443"
+    assert sub["actorJwtIssuer"] == "https://idp.ate-system.svc"
     assert sub["caFile"] == "/run/substrate-servicedns/trust-bundle.pem"
     assert sub["clientCertFile"] == "/run/substrate-podidentity/credential-bundle.pem"
 
 
 def test_v104_controller_and_sessions_send_traces_to_the_collector(controller_config):
     """§V.104: kagent's exporters gzip; Coroot's receiver refuses gzip (§B.37), the collector takes it
-    and forwards to Tempo and Coroot. No OTLP logs: stdout already reaches Loki (Alloy, ateom)."""
+    and forwards to Tempo and Coroot. No OTLP logs: stdout already reaches Loki (Alloy)."""
     c = controller_config["config"]
     collector = {"endpoint": "http://otel-collector.tracing.svc.cluster.local:4317", "protocol": "grpc"}
     for scope, telemetry in (("controller", c["telemetry"]), ("runtimeDefaults", c["runtimeDefaults"]["telemetry"])):

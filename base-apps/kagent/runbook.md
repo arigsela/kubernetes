@@ -256,10 +256,10 @@ group to the role, and note it in the manifest header's dated list.
   credential provider, not the cluster's `ecr-registry` secret (`base-apps/substrate/runbook.md`,
   "an actor using the docs-checker image never starts").
 - **Check:** the actor's output: stdout of the `kagent-default` worker pods (and Loki), lines
-  labelled `ate.template.name: docs-checker-<hash>`. `KAGENT_CONFIG_JSON is not a kagent
-  v1.0.0-alpha14 ADKConfig` means the controller is not on alpha14: the image speaks alpha14's
-  runtime contract only (§T.128), so a kagent rollback below alpha14 breaks this agent, and only
-  this one. Substrate waits up to 30 s for its `GET /readyz` on 8081 before the first message.
+  labelled `ate.template.name: docs-checker-<hash>`. A startup error
+  that names `KAGENT_CONFIG_JSON` or `KAGENT_BOOTSTRAP_JSON` means the controller and the image
+  are on different contracts: this image speaks kagent 1.1's only (§T.154), so a kagent rollback
+  below 1.1 needs the previous image pin too (one `git revert` moves both). Substrate waits up to 30 s for its `GET /readyz` on 8081 before the first message.
 - **Check, right after a pin or bump merge:** `argocd app get kagent-secrets`. A failed sync with
   the Harness `docs-checker` denied by `agent-capability-runtime` ("not exactly an entry of the
   taxonomy's byo-images") means `kagent-secrets` applied the new Harness before
@@ -620,10 +620,14 @@ that ESO ServiceAccount in `kagent`.
 Postgres, and agents reconcile again once it is back. Verify with `kubectl -n kagent get agents`.
 After a restart a few `RemoteMCPServer` reconcile errors can appear until each target answers.
 
-### Bump kagent and Substrate (every alpha bump is a clean-database migration)
-kagent 1.0 is built against one Substrate version (1.0.0-alpha14 ↔ 0.5.0-alpha2, from kagent's
-`go.mod`; alpha11 pinned the same Substrate). Every alpha so far has needed empty databases, so treat a bump as a migration, never as
-a routine Renovate merge. Sessions and long-term memory reset.
+### Bump kagent and Substrate
+kagent is built against one Substrate version (1.1.0 ↔ 1.1.0, from kagent's `go.mod`). Every
+bump up to and including 1.1.0 (§T.154) has needed empty databases: sessions and long-term memory
+reset. From 1.1.0 on, read the release notes and diff `go/core/pkg/migrations/core/000001_initial.sql`
+(kagent) and `cmd/ateapi/internal/store/atepg/migrations/000001_initial.sql` (Substrate) between the
+two tags: unchanged baselines mean the new version migrates in place and step 4 is not needed.
+**Rehearse the CRDs and immutable objects** in a throwaway k3s before writing the cutover: apply
+the old charts, then the new ones over them. The 1.1.0 rehearsal found both by-hand deletes in step 5.
 1. **Prepare one PR** (Renovate opens it as `kagent-substrate` only after you tick it on the
    Dependency Dashboard, labelled `clean-db-migration`): the five charts (`kagent-crds`, `kagent`,
    `substrate-crds`, `substrate-podcert`, `substrate`) to the versions the kagent release names;
@@ -641,7 +645,7 @@ a routine Renovate merge. Sessions and long-term memory reset.
    group `kagent-substrate`), so it never arrives as a Harness-only PR.
    **docs-checker** (the `byo` Harness) is not in that group: its image implements kagent's
    runtime contract itself. Read the release for changes to that contract (the
-   `KAGENT_CONFIG_JSON` `ADKConfig` shape, the `kagent.runtime.v1` TaskStore service, the A2A and
+   `KAGENT_BOOTSTRAP_JSON` bundle and its `ADKConfig` shape, the `kagent.runtime.v1` TaskStore service, the A2A and
    `/readyz` ports), rebuild the image (`arigsela/claude-agents` `docs-checker/`) against the
    matching `kagent-core`, push it, and **in the same PR ADD** its digest to the taxonomy's
    `byo-images` as a NEW entry (keep the old one: the live Harness runs it until this PR syncs)
@@ -675,7 +679,19 @@ a routine Renovate merge. Sessions and long-term memory reset.
    `SELECT * FROM kagent.schema_migrations` (the timestamp is the new pod's start) and the table
    list against the pre-bump dump. Restart Substrate's `ate-api-server` (`rollout restart`) so it
    re-initialises its recreated database.
-5. **Watch Argo, and expect two by-hand steps.** A CRD schema change prunes the old field from
+5. **Watch Argo, and expect by-hand steps.** Two are specific to 0.5.0-alpha2 → 1.1.0, both seen in
+   the rehearsal, both after the merge:
+   - `substrate-crds` fails with `status.storedVersions[0]: Invalid value: "v1alpha1": missing from
+     spec.versions`. Delete the three old CRDs (this also deletes the WorkerPool and SandboxConfig,
+     which the charts recreate, and stops the worker pods):
+     `kubectl delete crd workerpools.ate.dev sandboxconfigs.ate.dev csidriverconfigs.ate.dev`,
+     then `argocd app sync substrate-crds`, `substrate`, `kagent`, in that order. Before the merge
+     is too early: Argo's selfHeal puts the old CRDs back.
+   - `substrate` fails on `Job "rustfs-bucket-init" is invalid: spec.template: … field is immutable`.
+     `kubectl -n ate-system delete job rustfs-bucket-init`, then sync again.
+   Substrate 1.x also uses a new node image cache format. With no worker pods running, remove the
+   old cache on both workers: `ssh <worker> sudo rm -rf /var/lib/ate/image-cache`.
+   For any bump: a CRD schema change prunes the old field from
    every live Agent (`spec.templateRef` vanished when alpha14 landed), so all Agents sit at
    `Ready=False / Compatible` until `kagent-secrets` re-applies the Git manifests — and that
    Application can be stuck on `ComparisonError: … field not declared in schema` (Argo's stale
@@ -697,7 +713,9 @@ a routine Renovate merge. Sessions and long-term memory reset.
 
 ### Roll back
 - **A bad agent, prompt or value change:** `git revert` the PR. Argo CD applies it.
-- **A bad alpha bump:** revert the bump PR **and** restore the pre-bump `kagent_v1` and
+- **Back from 1.1.0 to 1.0.0-alpha14:** the CRD trap works in reverse (`v1` is now the stored version):
+  after the revert merges, delete the same three `ate.dev` CRDs and the `rustfs-bucket-init` Job again.
+- **A bad bump:** revert the bump PR **and** restore the pre-bump `kagent_v1` and
   `substrate` dumps (step 3 above) into freshly created databases: the new version will have
   migrated the schema. Snapshots written by the newer Substrate may not restore; start new
   conversations.

@@ -8,9 +8,12 @@
 # The waves only order Application CREATION in the master app. Each app then converges on its
 # own: a pod whose Secret is not there yet waits in ContainerCreating and starts when it lands.
 #
-# Version: moved ONLY together with kagent (renovate.json5 group `kagent-substrate`). kagent
-# 1.0.0-alpha11 is built against Substrate v0.5.0-alpha2; every alpha bump is a clean-database
-# migration (SPEC §R.44).
+# Version: moved ONLY together with kagent (renovate.json5 group `kagent-substrate`). kagent 1.1.0
+# is built against Substrate v1.1.0.
+#
+# v1.0 replaced ate.dev/v1alpha1 with ate.dev/v1. The API server refuses to drop a version that is
+# still in a CRD's status.storedVersions, so moving FROM 0.5 needs the three ate.dev CRDs deleted
+# by hand during the cutover (base-apps/kagent/runbook.md, "Bump kagent and Substrate", step 5).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -25,7 +28,7 @@ spec:
   source:
     chart: substrate-crds
     repoURL: ghcr.io/kagent-dev/substrate/helm
-    targetRevision: 0.5.0-alpha2
+    targetRevision: 1.1.0
   destination:
     server: https://kubernetes.default.svc
     namespace: ate-system

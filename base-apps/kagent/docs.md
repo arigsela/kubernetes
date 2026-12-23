@@ -1,7 +1,7 @@
 ---
 type: "Kubernetes App Guide"
 title: "kagent"
-description: "kagent 1.0.0-alpha14: Kubernetes-native AI agents (AgentTemplate + Harness + Agent, api.kagent.dev/v1alpha3) running as gVisor actors on Agent Substrate, with MCP tool servers"
+description: "kagent 1.1.0: Kubernetes-native AI agents (AgentTemplate + Harness + Agent, api.kagent.dev/v1alpha3) running as gVisor actors on Agent Substrate, with MCP tool servers"
 app: kagent
 catalog_entity: kagent
 kind: docs
@@ -96,9 +96,9 @@ sources:
 # kagent
 
 ## What it is
-kagent is a Kubernetes-native AI agent platform. This cluster runs **kagent 1.0.0-alpha14**
-(alpha11 from 2026-10-11 until §T.128, replacing 0.10.3 in place) on **Agent Substrate 0.5.0-alpha2**, the actor
-runtime that kagent 1.0 requires (`base-apps/substrate/docs.md`). Both are alphas, pinned by
+kagent is a Kubernetes-native AI agent platform. This cluster runs **kagent 1.1.0**
+(1.0 alphas from 2026-10-11 until §T.154, which replaced 0.10.3 in place) on **Agent Substrate 1.1.0**, the actor
+runtime that kagent 1.x requires (`base-apps/substrate/docs.md`). Both are pinned by
 version and image digest, and move only together.
 
 The API is `api.kagent.dev/v1alpha3`. An agent is three objects:
@@ -120,11 +120,11 @@ next message restores it, possibly on the other node. The controller serves ever
 endpoint itself.
 
 ## Three Argo CD apps, one namespace
-- **`kagent-crds`** (`base-apps/kagent-crds.yaml`, wave -1): chart `kagent-crds` 1.0.0-alpha14
-  from `oci://ghcr.io/kagent-dev/kagent/helm`. It installs seven `api.kagent.dev` CRDs (Agent,
-  AgentTemplate, Harness, ModelConfig, ModelProviderConfig, RemoteMCPServer, SandboxTemplate). No
+- **`kagent-crds`** (`base-apps/kagent-crds.yaml`, wave -1): chart `kagent-crds` 1.1.0
+  from `oci://ghcr.io/kagent-dev/kagent/helm`. It installs eight `api.kagent.dev` CRDs (Agent,
+  AgentTemplate, EgressPolicy, Harness, ModelConfig, ModelProviderConfig, RemoteMCPServer, SandboxTemplate). No
   kmcp CRD: alpha14 dropped the kmcp subchart (§T.128).
-- **`kagent`** (`base-apps/kagent.yaml`, wave 0): chart `kagent` 1.0.0-alpha14, Helm values only
+- **`kagent`** (`base-apps/kagent.yaml`, wave 0): chart `kagent` 1.1.0, Helm values only
   (no `path:`, so no directory-exclude concern). It renders the controller, UI,
   the `kagent-tools` tool server, the `kagent-builtin-prompts` ConfigMap, the RemoteMCPServers
   `kagent-tool-server` and `kagent-api`, the WorkerPool `kagent-default` and the chart's
@@ -139,8 +139,13 @@ endpoint itself.
   - `config.server.auth.mode: insecure`: the mesh is the identity authority. The waypoint verifies
     every caller's token and sets `x-user-id` (V91).
   - `config.substrate`: `apiEndpoint: dns:///api.ate-system.svc:443` and
-    `routerUrl: http://atenet-router.ate-system.svc:80`, the names the Substrate release
-    (`substrate` in `ate-system`) renders.
+    `routerUrl: https://atenet-router.ate-system.svc:443`, the names the Substrate release
+    (`substrate` in `ate-system`) renders. The router is mTLS with an allow-list
+    (`ingressAllowedSPIFFEIDs` in `base-apps/substrate.yaml`: this controller only).
+    `actorJwtIssuer: https://idp.ate-system.svc`: every TaskStore call from an actor carries a
+    token Substrate's egress injects, and the controller verifies it against this issuer.
+  - `config.runtimeDefaults.cpu`/`memory` (1 CPU, 1Gi): the ceiling of one session's sandbox.
+    Substrate refuses an actor without limits; a Harness overrides them with `spec.resources`.
   - `controller.substrateClientCertificate.enabled: true` projects the Substrate ServiceDNS trust
     bundle and PodIdentity certificate (alpha11 did that through `controller.substrate.enabled`);
     without it no agent can run.
@@ -148,7 +153,7 @@ endpoint itself.
   - `config.sessions.idleTtl: 2592000s`: idle sessions are deleted after 30 days (chart default 7).
     Running turns and turns waiting for approval never expire.
   - `substrateWorkerPool`: `kagent-default`, 2 replicas, `sandboxClass: gvisor`, worker image
-    `ateom-gvisor` by digest, 250m/1Gi requested and 2 CPU/4Gi limit per worker. A worker's
+    `ateworker-gvisor` by digest, 250m/1Gi requested and 2 CPU/4Gi limit per worker. A worker's
     limits are the envelope all the sandboxes on it share.
   - `providers`: `default-model-config` is Anthropic `claude-haiku-5-5` on the Vault-backed
     `kagent-anthropic` key. The chart always renders it (Argo drops a `null`), so it points at a
@@ -214,7 +219,7 @@ on published libraries rather than `kagent-langgraph`; it is the one `byo` runti
 
 ## Harnesses (the runtime)
 The three `kagent`-runtime Harnesses use the Go ADK (`spec.kagent`), image
-`ghcr.io/kagent-dev/kagent/golang-adk:1.0.0-alpha14` by digest, WorkerPool `kagent-default`, and
+`ghcr.io/kagent-dev/kagent/golang-adk:1.1.0` by digest, WorkerPool `kagent-default`, and
 snapshot location `s3://ate-snapshots/kagent/`. They differ only in `spec.kagent`:
 
 | Harness | Memory | Compaction | Used by |
@@ -282,13 +287,13 @@ In v1alpha3 an AgentTemplate MCP binding accepts only a same-namespace `RemoteMC
 
 | RemoteMCPServer | Points at | Tools bound |
 |---|---|---|
-| `agent-docs` (`agent-docs-mcp-remote.yaml`) | `http://agent-docs-mcp.kagent:3000/mcp`, the read-only GitHub MCP server behind the plain Deployment `agent-docs-mcp` (`agent-docs-mcp.yaml`: agentgateway 1.7.0, our image from `images/agentgateway/` (§T.133), wrapping the stdio server, served on :3000) (`ghcr.io/github/github-mcp-server`, `--read-only --toolsets repos,pull_requests`, token from Secret `agent-docs-github-mcp-token`). The one server a byo agent may bind (taxonomy `read-only-servers`): a byo runtime can reach every tool it has, so it must stay read-only on the server side | `get_file_contents`, `search_code`; homelab-knowledge also `list_pull_requests`, `pull_request_read`; docs-checker also `list_commits`, `get_commit` |
-| `brave-search` (`brave-search-mcp-remote.yaml`) | `http://brave-search-mcp.kagent:3000/mcp`, the official Brave Search MCP server behind the plain Deployment `brave-search-mcp` (`brave-search-mcp.yaml`: agentgateway 1.7.0 wrapping the stdio server, served on :3000) (`docker.io/mcp/brave-search`, digest-pinned; key from Secret `brave-search-mcp-api-key`; only 2 of its 8 tools enabled). Web results are untrusted text, so it is bound to read-class agents only, never to the operator agents | `brave_web_search`, `brave_news_search` |
+| `agent-docs` (`agent-docs-mcp-remote.yaml`) | `http://agent-docs-mcp.kagent.svc.cluster.local:3000/mcp`, the read-only GitHub MCP server behind the plain Deployment `agent-docs-mcp` (`agent-docs-mcp.yaml`: agentgateway 1.7.0, our image from `images/agentgateway/` (§T.133), wrapping the stdio server, served on :3000) (`ghcr.io/github/github-mcp-server`, `--read-only --toolsets repos,pull_requests`, token from Secret `agent-docs-github-mcp-token`). The one server a byo agent may bind (taxonomy `read-only-servers`): a byo runtime can reach every tool it has, so it must stay read-only on the server side | `get_file_contents`, `search_code`; homelab-knowledge also `list_pull_requests`, `pull_request_read`; docs-checker also `list_commits`, `get_commit` |
+| `brave-search` (`brave-search-mcp-remote.yaml`) | `http://brave-search-mcp.kagent.svc.cluster.local:3000/mcp`, the official Brave Search MCP server behind the plain Deployment `brave-search-mcp` (`brave-search-mcp.yaml`: agentgateway 1.7.0 wrapping the stdio server, served on :3000) (`docker.io/mcp/brave-search`, digest-pinned; key from Secret `brave-search-mcp-api-key`; only 2 of its 8 tools enabled). Web results are untrusted text, so it is bound to read-class agents only, never to the operator agents | `brave_web_search`, `brave_news_search` |
 | `backstage-catalog` (`backstage-catalog-mcp.yaml`) | Backstage's MCP actions endpoint, `http://backstage.backstage.svc.cluster.local/api/mcp-actions/v1/catalog`; the `Authorization` header comes from Secret `backstage-mcp-token` and is injected by Substrate's egress gateway | `get-catalog-entity` |
 | `kagent-tool-server` (chart) | `http://kagent-tools.kagent:8084/mcp`, the `kagent-tools` Deployment | read: `k8s_get_resources`, `k8s_get_resource_yaml`, `k8s_get_pod_logs`, `k8s_describe_resource`, `k8s_get_events`, `k8s_get_cluster_configuration`, `k8s_get_available_api_resources`, `k8s_check_service_connectivity`; the admin agents add the write/destructive tools in a gated binding |
-| `implementer` (`implementer-mcp-remote.yaml`) | `http://implementer-mcp.kagent:3000/mcp`, a second GitHub MCP server (`implementer-mcp.yaml`) under GitHub App auth (Secret `implementer-github-app`, Vault `implementer-github-app`), `--tools` naming 11 tools and no toolset; merge, update (close/retarget), review and delete tools are never loaded. The App is installed on `arigsela/kubernetes` and `arigsela/taskboard` (since 2026-10-27, §T.146) | the 7 read and 4 propose tools listed in `tests/implementer/conftest.py`; `bug-investigator` binds 6 of the read tools (`get_file_contents`, `search_code`, `list_commits`, `get_commit`, `list_pull_requests`, `pull_request_read`) |
-| `taskboard-telemetry` (`taskboard-telemetry-mcp-remote.yaml`) | `http://taskboard-telemetry-mcp.kagent:3000/mcp`, a stdio MCP server from arigsela/claude-agents `bug-investigator/` (`mcp_server.py`, run by agentgateway on `python:3.12-slim` from the generated ConfigMap `bug-investigator-core`; `taskboard-telemetry-mcp.yaml`). It queries Loki and Prometheus in `logging` directly with no credential, and refuses any query that is not scoped to `namespace="taskboard"` (the Action's `scope.py`, before any HTTP call) | `query_loki_logs`, `query_loki_stats`, `query_prometheus`, `list_loki_label_names`, `list_loki_label_values` (mcp-grafana's names, already classified read); bound by `bug-investigator` only |
-| `taskboard-browser` (`taskboard-browser-mcp-remote.yaml`) | `http://taskboard-browser-mcp.kagent:3000/mcp`, a second stdio server from the same core (`browser_server.py`, run by agentgateway on Microsoft's Playwright image; `taskboard-browser-mcp.yaml`). It replays UI steps in headless Chromium on a throwaway copy of the live Taskboard, with no URL input and no credential (see "The browser" under "Bug investigator") | `replay_ui_steps` (class `read`, pinned to this server); bound by `bug-investigator` only |
+| `implementer` (`implementer-mcp-remote.yaml`) | `http://implementer-mcp.kagent.svc.cluster.local:3000/mcp`, a second GitHub MCP server (`implementer-mcp.yaml`) under GitHub App auth (Secret `implementer-github-app`, Vault `implementer-github-app`), `--tools` naming 11 tools and no toolset; merge, update (close/retarget), review and delete tools are never loaded. The App is installed on `arigsela/kubernetes` and `arigsela/taskboard` (since 2026-10-27, §T.146) | the 7 read and 4 propose tools listed in `tests/implementer/conftest.py`; `bug-investigator` binds 6 of the read tools (`get_file_contents`, `search_code`, `list_commits`, `get_commit`, `list_pull_requests`, `pull_request_read`) |
+| `taskboard-telemetry` (`taskboard-telemetry-mcp-remote.yaml`) | `http://taskboard-telemetry-mcp.kagent.svc.cluster.local:3000/mcp`, a stdio MCP server from arigsela/claude-agents `bug-investigator/` (`mcp_server.py`, run by agentgateway on `python:3.12-slim` from the generated ConfigMap `bug-investigator-core`; `taskboard-telemetry-mcp.yaml`). It queries Loki and Prometheus in `logging` directly with no credential, and refuses any query that is not scoped to `namespace="taskboard"` (the Action's `scope.py`, before any HTTP call) | `query_loki_logs`, `query_loki_stats`, `query_prometheus`, `list_loki_label_names`, `list_loki_label_values` (mcp-grafana's names, already classified read); bound by `bug-investigator` only |
+| `taskboard-browser` (`taskboard-browser-mcp-remote.yaml`) | `http://taskboard-browser-mcp.kagent.svc.cluster.local:3000/mcp`, a second stdio server from the same core (`browser_server.py`, run by agentgateway on Microsoft's Playwright image; `taskboard-browser-mcp.yaml`). It replays UI steps in headless Chromium on a throwaway copy of the live Taskboard, with no URL input and no credential (see "The browser" under "Bug investigator") | `replay_ui_steps` (class `read`, pinned to this server); bound by `bug-investigator` only |
 | `kagent-api` (chart) | the controller's own `/mcp` | none |
 
 A server Deployment registers no tools with agents; the `RemoteMCPServer` that points at its Service does.

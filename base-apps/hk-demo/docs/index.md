@@ -91,7 +91,7 @@ Each run is a turn of a conversation; the page shows the turns as a thread, and 
 shows its own boxes.
 
 - A plain follow-up continues hk's session (A2A `contextId`). The Sandbox box then shows no new
-  actor: a sandbox already snapshotted is restored (ateom's `RestoreWorkload` line, about a second);
+  actor: a sandbox already snapshotted is restored (the worker's `RestoreWorkload` line, about a second);
   one still running from the last turn is reused (ate-api-server's `ResumeActor`, milliseconds).
 - The first message of each agent session states the date and UTC time (the agents do not know it,
   and the implementer writes it into pull requests).

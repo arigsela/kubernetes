@@ -4,7 +4,7 @@
 #   WHAT  AgentTemplate docs-checker (../agent-templates/docs-checker.yaml): model, the agent-docs
 #         binding, and the capability.homelab/class label (`read`)
 #   HOW   Harness docs-checker (../harnesses/docs-checker.yaml): the byo image by digest, Substrate
-# Written for kagent 1.0.0-alpha14 (§T.128): the template is referenced as spec.template.ref
+# Since kagent 1.0.0-alpha14 (§T.128) the template is referenced as spec.template.ref
 # (alpha11's spec.templateRef is gone). An inline spec.template.inline is denied at admission and
 # in CI: it would bypass the checks on AgentTemplates. It must live in namespace `kagent`, where
 # the read-only servers are defined and proved (invariant 7).

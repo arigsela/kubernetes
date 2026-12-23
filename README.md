@@ -153,7 +153,7 @@ GitOps infrastructure for a homelab k3s cluster: automated deployment, secret ma
 ### AI Agents (kagent)
 
 - **kagent 1.0** (`1.0.0-alpha11`) - each agent is an `AgentTemplate` (model, prompt, tools), a `Harness` (runtime) and an `Agent` that binds them, all in `base-apps/kagent/`
-- **Agent Substrate** (`0.5.0-alpha2`) - every conversation runs as a gVisor-sandboxed actor in a shared worker pod, suspended to a snapshot when idle; model API keys are injected at egress, never handed to the agent
+- **Agent Substrate** (`1.1.0`) - every conversation runs as a gVisor-sandboxed actor in a shared worker pod, suspended to a snapshot when idle; model API keys are injected at egress, never handed to the agent
 - **Seven agents** on Claude Sonnet 5.5 / Haiku 5.5, from the read-only `homelab-knowledge` ("ask hk": `scripts/ask-hk`) to the approval-gated `k8s-agent` and `istio-agent`
 - **Access** - A2A at `kagent-mcp.arigsela.com/agents/kagent/<agent>` and the UI at `kagent.arigsela.com`, both behind the IP allow-list
 - Details: [`base-apps/kagent/docs.md`](base-apps/kagent/docs.md), [`base-apps/substrate/docs.md`](base-apps/substrate/docs.md)

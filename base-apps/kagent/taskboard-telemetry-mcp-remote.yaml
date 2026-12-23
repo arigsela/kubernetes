@@ -11,7 +11,7 @@ metadata:
 spec:
   description: Taskboard's Loki logs and Prometheus metrics for the bug investigator, scoped to namespace taskboard (read only, no credential)
   protocol: STREAMABLE_HTTP
-  url: http://taskboard-telemetry-mcp.kagent:3000/mcp
+  url: http://taskboard-telemetry-mcp.kagent.svc.cluster.local:3000/mcp
   timeout: 30s
   sseReadTimeout: 5m0s
   terminateOnClose: true

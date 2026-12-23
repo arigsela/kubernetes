@@ -143,7 +143,7 @@ sources:
 1. Vault first, from a workstation (needs openssl 3, python3, vault CLI):
    `scripts/provision-kagent-1-0-vault.sh --dry-run`, then with `kubectl port-forward -n vault svc/vault 8200:8200`,
    `VAULT_ADDR=http://127.0.0.1:8200` and an admin `VAULT_TOKEN`: `scripts/provision-kagent-1-0-vault.sh`.
-2. Confirm ports 8085 and 9090 are free on the worker nodes (`ss -ltn`).
+2. Label the `kagent` namespace `ate.dev/api-access=true` (`base-apps/kagent-secrets.yaml` does).
 3. Merge. Then check, in order: `kubectl get crd | grep ate.dev`; ExternalSecrets `SecretSynced` in
    ate-system, podcertificate-controller-system and postgresql; the init Jobs completed (sync
    `postgresql` once if they did not run); `kubectl get clustertrustbundles`;
@@ -196,10 +196,10 @@ workers (`ansible/README.md`). Every run that places the key also checks it from
   `ate_cp_version`, and `ate_cp_sha256` from `<ate_cp_url>.sha256`. Then run the script with no options.
 
 ### Check the component image digests
-The four Substrate component images run by tag. Compare what the tag resolves to today with the
+The six Substrate component images run by tag. Compare what the tag resolves to today with the
 digests recorded in the header of `base-apps/substrate.yaml`:
-`docker buildx imagetools inspect ghcr.io/kagent-dev/substrate/ateapi:v0.5.0-alpha2 --format '{{json .Manifest.Digest}}'`
-(likewise atecontroller, atelet, kubernetes-secrets), and what the nodes run:
+`docker buildx imagetools inspect ghcr.io/kagent-dev/substrate/ateapi:v1.1.0 --format '{{json .Manifest.Digest}}'`
+(likewise atecontroller, atelet, ate-idp-server, objectstore-plugin, kubernetes-secrets), and what the nodes run:
 `kubectl get pods -n ate-system -o jsonpath='{range .items[*]}{.status.containerStatuses[*].imageID}{"\n"}{end}'`.
 
 ### Upgrade

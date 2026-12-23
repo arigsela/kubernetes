@@ -1,9 +1,10 @@
 # ate-api-server's caller authentication (--authentication-config): it accepts Kubernetes
-# ServiceAccount tokens issued for the audience api.ate-system.svc (the kagent controller
-# presents one), and uses the same issuer for actor identity JWTs.
+# ServiceAccount tokens issued for the audience api.ate-system.svc. Actor identity JWTs are not
+# configured here: Substrate 0.6 removed the field (actorIdentityJWTProvider), and ate-idp-server
+# publishes their issuer, https://idp.ate-system.svc.
 #
-# Same content `kagent install` writes (ensureAPIAuthentication in substrate_init.go @ kagent
-# v1.0.0-alpha11). It reads the issuer from the API server's discovery document; on this
+# Same content `kagent install` writes (ensureAPIAuthentication in
+# go/core/pkg/install/substrate_init.go @ kagent v1.1.0). It reads the issuer from the API server's discovery document; on this
 # cluster (read 2026-10-11):
 #   kubectl get --raw /.well-known/openid-configuration
 #   {"issuer":"https://kubernetes.default.svc.cluster.local",
@@ -19,7 +20,6 @@ metadata:
   namespace: ate-system
 data:
   authentication.yaml: |-
-    actorIdentityJWTProvider: kubernetes
     jwtProviders:
     - name: kubernetes
       issuer: https://kubernetes.default.svc.cluster.local

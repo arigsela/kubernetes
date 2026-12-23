@@ -106,7 +106,7 @@ spec:
 # and the main container runs agentgateway, which starts the stdio server as its child and serves
 # it as Streamable HTTP on :3000 (/mcp and /sse). The names kmcp used (Deployment, Service,
 # ServiceAccount, ConfigMap, container `mcp-server`) are kept: the RemoteMCPServer `brave-search`
-# binds http://brave-search-mcp.kagent:3000/mcp, and the Grafana memory alerts key on the container name.
+# binds http://brave-search-mcp.kagent.svc.cluster.local:3000/mcp, and the Grafana memory alerts key on the container name.
 #
 # Only two of its eight tools are enabled, the two the taxonomy classifies `read`
 # (agent-capability-taxonomy.yaml). Enabling more here is not enough: a tool absent from the

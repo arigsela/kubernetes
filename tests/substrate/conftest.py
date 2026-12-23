@@ -18,7 +18,7 @@ SCRIPT = REPO / "scripts/provision-docs-checker-pull.sh"
 TERRAFORM = REPO / "terraform/roots/asela-cluster/docs-checker-pull-iam.tf"
 
 # Where the chart mounts the bin dir and config inside atelet's container
-# (chart 0.5.0-alpha2, templates/atelet.yaml:142-145, 225-235).
+# (re-checked against the rendered chart 1.1.0).
 CONTAINER_BIN_DIR = "/run/image-credential-provider/bin"
 
 

@@ -1,8 +1,8 @@
 # Prepares database `substrate` for Agent Substrate on this (pgvector) Postgres. ateapi never
 # provisions an external database; the operator creates the identities first
-# (docs/postgres.md @ kagent-dev/substrate v0.5.0-alpha2, "Operator Provisioned BYO DB").
+# (docs/guides/postgres.md @ kagent-dev/substrate v1.1.0, "Operator Provisioned BYO DB").
 #
-# The DO block below is upstream's own setup script, pkg/postgressetup/setup.sql @ v0.5.0-alpha2
+# The DO block below is upstream's own setup script, pkg/postgressetup/setup.sql @ v1.1.0
 # (Apache-2.0), unchanged except that it is fed our names and passwords: NOLOGIN roles
 # substrate_owner / substrate_readwrite, schema `substrate` owned by substrate_owner, NOINHERIT
 # login users substrate_owner_user / substrate_readwrite_user, and the owner's default
@@ -69,7 +69,7 @@ spec:
                 --set=substrate_readwrite_user="$READWRITE_USER" \
                 --set=substrate_readwrite_password="$READWRITE_PASSWORD" <<'EOSQL'
               BEGIN;
-              -- ---- upstream pkg/postgressetup/setup.sql @ v0.5.0-alpha2, verbatim ----
+              -- ---- upstream pkg/postgressetup/setup.sql @ v1.1.0, verbatim ----
               SELECT
                   set_config('agent_substrate.setup_schema', :'substrate_schema', true) AS schema,
                   set_config('agent_substrate.setup_owner_role', :'substrate_owner_role', true) AS owner_role,

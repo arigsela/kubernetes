@@ -8,8 +8,9 @@
 # after the certificates ran out ("received fatal alert: CertificateExpired" in the router).
 # A restart reissues the certificate; twice a day keeps every process well inside 24 h.
 # Sessions survive (actors resume from snapshots); a turn in flight at that moment is retried
-# by the client (KAGENT_SEND_NOT_ACCEPTED). Remove this when the chart ships an agentgateway
-# with the fix (0.5.0-alpha3 exists; check its digest against #3794 at the next lockstep bump).
+# by the client (KAGENT_SEND_NOT_ACCEPTED). Remove this when a rotation has been seen to
+# survive without it. Re-checked at the 1.1.0 bump (2026-12-23): both issues are closed, but #3794
+# was closed unmerged and no release note names the fix, so it stays.
 ---
 apiVersion: v1
 kind: ServiceAccount
