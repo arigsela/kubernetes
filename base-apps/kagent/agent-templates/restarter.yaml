@@ -1,4 +1,4 @@
-# restarter — the dispatcher's one gated operator call (§T.118, §V.96). WHAT it is: Sonnet 5.5,
+# restarter — the dispatcher's one gated operator call (§T.118, §V.96). WHAT it is: Sonnet 5.6,
 # class `admin` only because pod delete is a destructive-class tool, and destructive tools may be
 # bound only by an admin template and only gated. It binds k8s-reader's eight read tools ungated
 # and `k8s_delete_resource` behind `requireApproval: true`, nothing else. HOW it runs:
@@ -37,7 +37,7 @@ spec:
   description: Restarts exactly one pod, named by the request, by deleting it behind human approval. The dispatcher's remediation for a memory-leak verdict; refuses every other target.
   modelConfig:
     # Through the model gateway (§T.137): group restarter's daily budget, base-apps/model-gateway/budgets.yaml.
-    name: anthropic-claude-sonnet-5-5-restarter
+    name: anthropic-claude-sonnet-5-6-restarter
   systemPrompt: |
     You are the restarter for the homelab cluster. You do one thing: restart exactly one pod,
     the one the request names as `<namespace>/<pod>`, by deleting it so that its owner

@@ -729,10 +729,11 @@ def tokens():
         (8, text("How tokens and cost are counted",
                  "The collector counts every model call's tokens (`gen_ai.usage.*` on its span) before "
                  "sampling, so each call counts once.\n\n"
-                 "Cost is an **estimate** stamped on each call at Anthropic's list prices on 2026-10-06 "
+                 "Cost is an **estimate** stamped on each call at Anthropic's list prices on 2026-12-23 "
                  "($ per million tokens):\n\n"
                  "| model | input | cache write | cache read | output |\n|---|---|---|---|---|\n"
-                 "| claude-sonnet-5-5 | 2 | 2.5 | 0.2 | 10 |\n| claude-opus-5-5 | 4 | 5 | 0.2 | 20 |\n"
+                 "| claude-sonnet-5-6 | 2 | 2.5 | 0.1 | 10 |\n| claude-sonnet-5-5 | 2 | 2.5 | 0.1 | 10 |\n"
+                 "| claude-opus-5-5 | 4 | 5 | 0.2 | 20 |\n"
                  "| claude-haiku-5-5 | 0.1 | 0.125 | 0.01 | 0.5 |\n\n"
                  "Haiku over 100K-token prompts: 0.5 / 0.625 / 0.05 / 2.5.\n\n"
                  "Only the kagent agents are traced; docs-checker (LangGraph) sends no traces.")),

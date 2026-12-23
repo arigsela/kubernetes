@@ -60,8 +60,9 @@ import uuid
 import pytest
 
 UPDATE_TASK = "kagent.runtime.v1.TaskStoreService/UpdateTask"
-# $/MTok: base input, cache write (5 min), cache read, output (Anthropic API pricing, 2026-10-06).
-PRICES = {"claude-sonnet-5-5": (2.0, 2.5, 0.2, 10.0), "claude-opus-5-5": (4.0, 5.0, 0.2, 20.0),
+# $/MTok: base input, cache write (5 min), cache read, output (Anthropic API pricing, 2026-12-23).
+PRICES = {"claude-sonnet-5-6": (2.0, 2.5, 0.1, 10.0), "claude-sonnet-5-5": (2.0, 2.5, 0.1, 10.0),
+          "claude-opus-5-5": (4.0, 5.0, 0.2, 20.0),
           "claude-haiku-5-5": (0.1, 0.125, 0.01, 0.5)}
 
 
@@ -272,8 +273,8 @@ def test_v105_running_collector(running_collector):
         if s["name"].startswith("generate_content"):
             cost.setdefault(s["name"], []).append(a.get("agent.cost.estimate_usd", {}).get("doubleValue"))
     # 10000 in (8000 cached) + 400 out; 20000 in (15000 read, 4000 written) + 1000 out.
-    want = sorted([(2000 * 2.0 + 8000 * 0.2 + 400 * 10.0) / 1e6,
-                   (1000 * 2.0 + 4000 * 2.5 + 15000 * 0.2 + 1000 * 10.0) / 1e6])
+    want = sorted([(2000 * 2.0 + 8000 * 0.1 + 400 * 10.0) / 1e6,
+                   (1000 * 2.0 + 4000 * 2.5 + 15000 * 0.1 + 1000 * 10.0) / 1e6])
     assert sorted(cost["generate_content claude-sonnet-5-5"]) == pytest.approx(want)
     assert cost["generate_content some-new-model"] == [None]
     text = metrics()

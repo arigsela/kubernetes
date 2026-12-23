@@ -47,7 +47,7 @@ spec:
   # it needs the context headroom and reliable multi-step tool calling.
   modelConfig:
     # Through the model gateway (§T.137): group hk's daily budget, base-apps/model-gateway/budgets.yaml.
-    name: anthropic-claude-sonnet-5-5-hk
+    name: anthropic-claude-sonnet-5-6-hk
   promptTemplate:
     dataSources:
       # Rendered by the kagent chart (still in 1.0.0-alpha11: templates/builtin-prompts-configmap.yaml).

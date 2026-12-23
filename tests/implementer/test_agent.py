@@ -26,7 +26,7 @@ def test_class_model_and_harness():
     t = template()
     assert t["metadata"]["labels"]["capability.homelab/class"] == "propose"
     # Sonnet 5.5 through the model gateway, on group implementer's daily budget (§T.137).
-    assert t["spec"]["modelConfig"]["name"] == "anthropic-claude-sonnet-5-5-implementer"
+    assert t["spec"]["modelConfig"]["name"] == "anthropic-claude-sonnet-5-6-implementer"
     agent = one("base-apps/kagent/agents/implementer.yaml", "Agent", "implementer")
     assert agent["spec"] == {"template": {"ref": {"name": "implementer"}}, "harnessRef": {"name": "kagent-stateless"}}
 

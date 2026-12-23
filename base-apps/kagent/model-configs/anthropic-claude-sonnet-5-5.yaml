@@ -1,6 +1,6 @@
-# Claude Sonnet 5.5 for the agents that reason over several tools
-# (homelab-knowledge, k8s-agent, istio-agent, implementer, restarter), and
-# the config docs-checker's template binds.
+# Claude Sonnet 5.5 for docs-checker and bug-investigator. The other Sonnet agents moved to 5.6 on
+# 2026-12-23 (anthropic-claude-sonnet-5-6.yaml); their 5.5 configs stay for sessions started before
+# that and for a rollback.
 #
 # kagent 1.0 (api.kagent.dev/v1alpha3). Every agent but docs-checker runs the Go ADK (the
 # `kagent` runtime of the Harnesses in ../harnesses/), which maps only text and tool_use blocks:

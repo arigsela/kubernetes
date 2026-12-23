@@ -26,6 +26,8 @@
 # $0.005. hk: 8 own + about 30 shared = about $2.30 a run; build: three agents, about $5 a run.
 # Replace the estimate with a measured run (Grafana, Agents → Agent Platform, the eval's time span)
 # the first time eval-gate scores an agent.
+# A group that lists two Sonnets runs its agents on the first (their AgentTemplate picks it). The
+# second stays allowed so a session started before the 2026-12-23 move, or a rollback, still works.
 version: 1
 window: 24h
 warn_at: 0.8
@@ -33,22 +35,22 @@ groups:
   # The last to move, with hk-demo v0.3.0, whose Model API box shows the gateway.
   hk:
     agents: [homelab-knowledge]
-    models: [claude-sonnet-5-5]
+    models: [claude-sonnet-5-6, claude-sonnet-5-5]
     daily_usd: 6.00
     gateway: true
   build:
     agents: [k8s-agent, istio-agent]
-    models: [claude-sonnet-5-5]
+    models: [claude-sonnet-5-6, claude-sonnet-5-5]
     daily_usd: 10.00
     gateway: true
   implementer:
     agents: [implementer]
-    models: [claude-sonnet-5-5]
+    models: [claude-sonnet-5-6, claude-sonnet-5-5]
     daily_usd: 4.00
     gateway: true
   restarter:
     agents: [restarter]
-    models: [claude-sonnet-5-5]
+    models: [claude-sonnet-5-6, claude-sonnet-5-5]
     daily_usd: 4.00
     gateway: true
   # Sonnet through its ModelConfig, Haiku from its own runtime (it picks the model per graph node).

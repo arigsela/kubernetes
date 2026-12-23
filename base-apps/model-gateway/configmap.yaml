@@ -46,7 +46,13 @@ data:
                     rates:
                       input: '2.0'
                       output: '10.0'
-                      cacheRead: '0.2'
+                      cacheRead: '0.1'
+                      cacheWrite: '2.5'
+                  claude-sonnet-5-6:
+                    rates:
+                      input: '2.0'
+                      output: '10.0'
+                      cacheRead: '0.1'
                       cacheWrite: '2.5'
       metrics:
         fields:
@@ -88,6 +94,11 @@ data:
           passthrough: detect
           params:
             apiKey: *id001
+        - name: claude-sonnet-5-6
+          provider: anthropic
+          passthrough: detect
+          params:
+            apiKey: *id001
       policies:
         apiKey:
           mode: strict
@@ -100,6 +111,7 @@ data:
                 name: hk
                 group: hk
               allowedModels:
+                - claude-sonnet-5-6
                 - claude-sonnet-5-5
               budgets:
                 - name: daily
@@ -114,6 +126,7 @@ data:
                 name: build
                 group: build
               allowedModels:
+                - claude-sonnet-5-6
                 - claude-sonnet-5-5
               budgets:
                 - name: daily
@@ -128,6 +141,7 @@ data:
                 name: implementer
                 group: implementer
               allowedModels:
+                - claude-sonnet-5-6
                 - claude-sonnet-5-5
               budgets:
                 - name: daily
@@ -142,6 +156,7 @@ data:
                 name: restarter
                 group: restarter
               allowedModels:
+                - claude-sonnet-5-6
                 - claude-sonnet-5-5
               budgets:
                 - name: daily

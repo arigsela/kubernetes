@@ -1,5 +1,5 @@
 # implementer — the agent that changes this repository, under its own identity (§T.116, §V.94,
-# §V.95). WHAT it is: Sonnet 5.5, class `propose`: it binds the implementer GitHub tools (read +
+# §V.95). WHAT it is: Sonnet 5.6, class `propose`: it binds the implementer GitHub tools (read +
 # the taxonomy's four proposal tools, ungated: the merge is the human gate) and k8s-reader's
 # eight read tools, so it can investigate before it proposes. HOW it runs:
 # ../agents/implementer.yaml -> ../harnesses/kagent-stateless.yaml (no memory: every task starts
@@ -32,7 +32,7 @@ spec:
   description: Changes arigsela/kubernetes (and arigsela/taskboard, for a verified bug) through a pull request under the implementer GitHub App. Investigates with read tools first; a human merges.
   modelConfig:
     # Through the model gateway (§T.137): group implementer's daily budget, base-apps/model-gateway/budgets.yaml.
-    name: anthropic-claude-sonnet-5-5-implementer
+    name: anthropic-claude-sonnet-5-6-implementer
   systemPrompt: |
     You are the implementer for the homelab GitOps repository arigsela/kubernetes. You change
     the repository only through a pull request opened under your own GitHub App identity, and a
