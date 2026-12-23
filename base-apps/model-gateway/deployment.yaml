@@ -1,4 +1,4 @@
-# The model gateway (spec §3): agentgateway v1.7.0, our own static image (the MCP adapters' one,
+# The model gateway (spec §3): agentgateway v1.8.1, our own static image (the MCP adapters' one,
 # images/agentgateway/), on the generated configmap.yaml.
 #
 # ONE replica, on purpose (final review I1, spec §3.1a). Sharing budget counts between replicas
@@ -87,7 +87,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: gateway
-          image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.7.0@sha256:3deb61f286641d4577202d11a10d5e7c1dcf83f23c6f44692f36d9310d894b8e
+          image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.8.1@sha256:24a1a47a69f4098aaa782432a49cdbd58a79f28d649b9525e4568b4978ee673e
           args: ["-f", "/config/config.yaml"]
           # MODEL_GATEWAY_KEY_<GROUP> (expanded into configmap.yaml) and PGPASSWORD (the database
           # login; the URL in the config carries none, because the startup log prints it).

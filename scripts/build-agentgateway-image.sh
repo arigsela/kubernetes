@@ -40,9 +40,9 @@ for a in "$@"; do
 done
 
 # renovate: datasource=github-releases depName=agentgateway/agentgateway
-AGW_VERSION=v1.7.0
+AGW_VERSION=v1.8.1
 # sha256 of the release asset agentgateway-linux-amd64 (its .sha256 asset says the same)
-AGW_SHA256=1b2fc01a2de29ca113bbb6258b5cae7b1eb3c724071c09d687a449132f2f42f8
+AGW_SHA256=69ed119d794b772eaeab84e7384043a8557c3b336c7a1988284ad682549bb191
 
 REGION=us-east-2
 REGISTRY="852893458518.dkr.ecr.${REGION}.amazonaws.com"

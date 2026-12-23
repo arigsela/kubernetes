@@ -12,8 +12,8 @@ import model_budgets as mb
 from conftest import REPO
 
 APP = REPO / "base-apps/model-gateway"
-IMAGE = ("852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.7.0"
-         "@sha256:3deb61f286641d4577202d11a10d5e7c1dcf83f23c6f44692f36d9310d894b8e")
+IMAGE = ("852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.8.1"
+         "@sha256:24a1a47a69f4098aaa782432a49cdbd58a79f28d649b9525e4568b4978ee673e")
 
 
 def docs(path):
