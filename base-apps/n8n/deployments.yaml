@@ -6,7 +6,7 @@ metadata:
 spec:
   replicas: 1
   # A rollout takes ~20 minutes: the init container makes 3 n8n CLI calls per workflow (~47 s
-  # each on these nodes; 8 workflows since the bug-investigator POC, §T.152), then the probes
+  # each on these nodes; 9 workflows since feed-proxy), then the probes
   # wait 240 s. The default 600 s deadline marked every rollout ProgressDeadlineExceeded and Argo
   # showed n8n Degraded until the new pod was Ready. 30 minutes covers it; a stuck init still fails.
   progressDeadlineSeconds: 1800
@@ -29,7 +29,7 @@ spec:
         # or add a workflow, recompute this — else the pod won't roll and the
         # change won't take effect. (Or just
         # `kubectl rollout restart deploy/n8n -n n8n`.)
-        checksum/workflows: "ddafb39eddd4a254"
+        checksum/workflows: "9c5db30eaa042710"
         # The n8n bug-investigator POC workflows (§T.152): sha256 (first 16 hex) of both keys of
         # bug-investigator-workflow-configmap.yaml in sorted-key order. Generated: run
         # scripts/gen-n8n-bug-investigator-workflow.py --repo-root . --write after any change.
@@ -65,8 +65,8 @@ spec:
       # `unpublish || echo` allows the first import, when the workflow is not in the database
       # yet (exit 1, "not found"); any other problem surfaces at the import that follows
       # (set -e). publish without --versionId publishes the version just imported. Each CLI
-      # call boots n8n (~40-47 s on these nodes), so 8 workflows x 3 calls keep a new pod in
-      # Init for ~16 min (15m50s on 2026-11-01); the old pod serves until it is Ready.
+      # call boots n8n (~40-47 s on these nodes), so 9 workflows x 3 calls keep a new pod in
+      # Init for ~18 min (15m50s with 8 on 2026-11-01); the old pod serves until it is Ready.
       # A new workflow: add `<ConfigMap key without .json>:<workflow id>` to the list and
       # recompute checksum/workflows above.
       - name: import-workflows
@@ -81,7 +81,8 @@ spec:
             image-scan-report:image-scan-report \
             interview-janitor:interview-janitor \
             newsletter-digest-send:qX9W779auOovEQe9 \
-            agent-findings:agent-findings; do
+            agent-findings:agent-findings \
+            feed-proxy:feed-proxy; do
             file=${wf%%:*}
             id=${wf#*:}
             n8n unpublish:workflow --id="$id" || echo "$id: not in the database yet (first import)"
