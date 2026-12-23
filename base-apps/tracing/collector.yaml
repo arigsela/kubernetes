@@ -86,7 +86,8 @@ data:
               - set(cache["cache_read"], Double(attributes["gen_ai.usage.cache_read.input_tokens"])) where attributes["gen_ai.usage.cache_read.input_tokens"] != nil
               - set(cache["cache_write"], 0.0)
               - set(cache["cache_write"], Double(attributes["gen_ai.usage.cache_write.input_tokens"])) where attributes["gen_ai.usage.cache_write.input_tokens"] != nil
-              - set(attributes["agent.cost.estimate_usd"], ((cache["input"] - cache["cache_read"] - cache["cache_write"]) * 2.0 + cache["cache_write"] * 2.5 + cache["cache_read"] * 0.2 + cache["output"] * 10.0) / 1000000.0) where attributes["gen_ai.request.model"] == "claude-sonnet-5-5"
+              - set(attributes["agent.cost.estimate_usd"], ((cache["input"] - cache["cache_read"] - cache["cache_write"]) * 2.0 + cache["cache_write"] * 2.5 + cache["cache_read"] * 0.1 + cache["output"] * 10.0) / 1000000.0) where attributes["gen_ai.request.model"] == "claude-sonnet-5-6"
+              - set(attributes["agent.cost.estimate_usd"], ((cache["input"] - cache["cache_read"] - cache["cache_write"]) * 2.0 + cache["cache_write"] * 2.5 + cache["cache_read"] * 0.1 + cache["output"] * 10.0) / 1000000.0) where attributes["gen_ai.request.model"] == "claude-sonnet-5-5"
               - set(attributes["agent.cost.estimate_usd"], ((cache["input"] - cache["cache_read"] - cache["cache_write"]) * 4.0 + cache["cache_write"] * 5.0 + cache["cache_read"] * 0.2 + cache["output"] * 20.0) / 1000000.0) where attributes["gen_ai.request.model"] == "claude-opus-5-5"
               - set(attributes["agent.cost.estimate_usd"], ((cache["input"] - cache["cache_read"] - cache["cache_write"]) * 0.1 + cache["cache_write"] * 0.125 + cache["cache_read"] * 0.01 + cache["output"] * 0.5) / 1000000.0) where attributes["gen_ai.request.model"] == "claude-haiku-5-5"
               # Haiku's rate for a prompt over 100K tokens (sets it again, so this row goes last).
@@ -421,7 +422,7 @@ spec:
       annotations:
         # sha256 of otel-collector-config's `data` (json.dumps, sort_keys); the collector reads
         # its config only at startup. tests/beacon/test_tracing.py fails if it is stale.
-        checksum/config: 4555b0f1e219d388f3e92573f9ff925b3784026e0aa915df235b490f029a34e8
+        checksum/config: 8097160bb06b49ed3e87356339deb47b2144554df4dec2aa1f4dd794e499589f
         # The span count (one series per service, beacon §V.29), the agent platform's service
         # graph and its run start times.
         prometheus.io/scrape: "true"

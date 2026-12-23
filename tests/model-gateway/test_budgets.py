@@ -51,9 +51,10 @@ def test_collector_prices_parse():
         {"over": 0, "input": 0.1, "cache_write": 0.125, "cache_read": 0.01, "output": 0.5},
         {"over": 100000, "input": 0.5, "cache_write": 0.625, "cache_read": 0.05, "output": 2.5},
     ]
-    assert prices["claude-sonnet-5-5"] == [
-        {"over": 0, "input": 2.0, "cache_write": 2.5, "cache_read": 0.2, "output": 10.0},
-    ]
+    for sonnet in ("claude-sonnet-5-6", "claude-sonnet-5-5"):
+        assert prices[sonnet] == [
+            {"over": 0, "input": 2.0, "cache_write": 2.5, "cache_read": 0.1, "output": 10.0},
+        ]
 
 
 def test_budgets_match_the_spec():

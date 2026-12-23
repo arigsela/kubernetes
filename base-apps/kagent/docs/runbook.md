@@ -24,6 +24,7 @@ sources:
   - base-apps/kagent/harnesses/kagent-chat.yaml
   - base-apps/kagent/harnesses/docs-checker.yaml
   - base-apps/kagent/agents/docs-checker.yaml
+  - base-apps/kagent/model-configs/anthropic-claude-sonnet-5-6.yaml
   - base-apps/kagent/model-configs/anthropic-claude-sonnet-5-5.yaml
   - base-apps/kagent/model-configs/anthropic-claude-haiku-5-5.yaml
   - base-apps/kagent/embedding-model-config.yaml

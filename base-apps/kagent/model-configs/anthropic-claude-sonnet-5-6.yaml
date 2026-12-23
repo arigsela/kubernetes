@@ -1,0 +1,41 @@
+# Claude Sonnet 5.6 for the agents that reason over several tools (homelab-knowledge, k8s-agent,
+# istio-agent, implementer, restarter). docs-checker and bug-investigator stay on Sonnet 5.5
+# (anthropic-claude-sonnet-5-5.yaml): docs-checker's code allows only 5.5, and bug-investigator
+# moves together with the n8n version it is compared with.
+#
+# What differs from 5.5 (Anthropic's migration guide, read 2026-12-23): thinking is always on, the
+# default effort is `medium` instead of `high` (kagent 1.1's Anthropic adapter has no effort
+# setting), and edited history is refused when thinking blocks are sent back. The Go adapter never
+# sends them back, so that check does not apply. Price per token is the same.
+#
+# The agents run the Go ADK (the `kagent` runtime of the Harnesses in ../harnesses/), which maps
+# only text and tool_use blocks. It also maps every stop reason it does not know, `refusal`
+# included, to a normal stop, so a request the model declines can end as an empty answer.
+#
+# maxTokens: the Go adapter's default is 8192 (defaultAnthropicMaxTokens in
+# go/adk/pkg/models/anthropic_adk.go). It caps thinking plus answer together and a truncated
+# answer is still reported as completed (kagent#2895, open). 16000 leaves headroom.
+#
+# promptCaching: the Go adapter marks cache breakpoints on the tools, the system prompt and the
+# last message, so each turn of a tool loop reads the previous prefix from the cache. "5m" is
+# the default TTL and the cheaper cache-write rate; "1h" only pays off for idle gaps > 5 min.
+#
+# No temperature/topP/topK: the 5.x models reject non-default sampling parameters (400).
+# The key is the Vault-backed kagent-anthropic Secret (kagent-anthropic-external-secret.yaml).
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: anthropic-claude-sonnet-5-6
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent
+spec:
+  provider: Anthropic
+  model: claude-sonnet-5-6
+  apiKeySecret: kagent-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  stream: true
+  anthropic:
+    maxTokens: 16000
+    promptCaching: true
+    cacheTTL: "5m"

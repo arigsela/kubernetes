@@ -40,8 +40,9 @@ sources:
   - base-apps/kagent/harnesses/kagent-chat.yaml
   - base-apps/kagent/harnesses/docs-checker.yaml
   - id: sonnet-config
-    resource: base-apps/kagent/model-configs/anthropic-claude-sonnet-5-5.yaml
-    title: Sonnet 5.5 ModelConfig (maxTokens, prompt caching)
+    resource: base-apps/kagent/model-configs/anthropic-claude-sonnet-5-6.yaml
+    title: Sonnet 5.6 ModelConfig (maxTokens, prompt caching)
+  - base-apps/kagent/model-configs/anthropic-claude-sonnet-5-5.yaml
   - base-apps/kagent/model-configs/anthropic-claude-haiku-5-5.yaml
   - base-apps/kagent/embedding-model-config.yaml
   - base-apps/kagent/agent-docs-mcp.yaml
@@ -181,14 +182,14 @@ group moves all five charts in one PR, and only after approval on the Dependency
 
 | Agent | Model | Harness | Class | Tools |
 |---|---|---|---|---|
-| `homelab-knowledge` | `anthropic-claude-sonnet-5-5-hk` | `kagent-memory` | read | `agent-docs` (`get_file_contents`, `search_code`, and for PR activity `list_pull_requests`, `pull_request_read`, §T.150), `brave-search` (`brave_web_search`, `brave_news_search`), `backstage-catalog` (`get-catalog-entity`), and 8 read tools of `kagent-tool-server`. No sub-agent. The "ask hk" agent |
+| `homelab-knowledge` | `anthropic-claude-sonnet-5-6-hk` | `kagent-memory` | read | `agent-docs` (`get_file_contents`, `search_code`, and for PR activity `list_pull_requests`, `pull_request_read`, §T.150), `brave-search` (`brave_web_search`, `brave_news_search`), `backstage-catalog` (`get-catalog-entity`), and 8 read tools of `kagent-tool-server`. No sub-agent. The "ask hk" agent |
 | `k8s-reader` | `anthropic-claude-haiku-5-5-k8s-reader` | `kagent-stateless` | read | the same 8 read tools of `kagent-tool-server`, nothing else. No memory |
-| `k8s-agent` | `anthropic-claude-sonnet-5-5-build` | `kagent-memory` | admin | `kagent-tool-server` bound twice: read tools `requireApproval: false`, every write/destructive tool `requireApproval: true` |
-| `istio-agent` | `anthropic-claude-sonnet-5-5-build` | `kagent-memory` | admin | the same split, with the Istio tools |
+| `k8s-agent` | `anthropic-claude-sonnet-5-6-build` | `kagent-memory` | admin | `kagent-tool-server` bound twice: read tools `requireApproval: false`, every write/destructive tool `requireApproval: true` |
+| `istio-agent` | `anthropic-claude-sonnet-5-6-build` | `kagent-memory` | admin | the same split, with the Istio tools |
 | `skill-suggester` | `anthropic-claude-haiku-5-5-skill-suggester` | `kagent-chat` | read | none (called by the Backstage wizard) |
 | `dungeon-crawler-carl-agent` | `anthropic-claude-haiku-5-5-dcc` | `kagent-chat` | read | `brave-search` (`brave_web_search`) for book facts it is unsure of |
-| `implementer` | `anthropic-claude-sonnet-5-5-implementer` | `kagent-stateless` | propose | `implementer` (7 read + the 4 propose tools, ungated: the merge is the gate) and the 8 read tools of `kagent-tool-server` (not `agent-docs` too: a tool name bound twice is refused by the runtime). Opens PRs under GitHub App `arigsela-implementer`; called by a human (ask-hk) or the dispatcher (§T.116) |
-| `restarter` | `anthropic-claude-sonnet-5-5-restarter` | `kagent-stateless` | admin | `kagent-tool-server` bound twice: the 8 read tools `requireApproval: false`, and ONLY `k8s_delete_resource` `requireApproval: true`. Restarts the one pod a request names; the dispatcher opens its session after the implementer's `leak` or `rollout-pending` verdict and the owner approves the pending delete on the approvals page `https://dispatcher.arigsela.com/approvals` (Dex login; fallback `ask-hk --agent kagent/restarter --as-serviceaccount dispatcher/dispatcher --context <id> --task <task> --approve`) (§T.118, §T.119) |
+| `implementer` | `anthropic-claude-sonnet-5-6-implementer` | `kagent-stateless` | propose | `implementer` (7 read + the 4 propose tools, ungated: the merge is the gate) and the 8 read tools of `kagent-tool-server` (not `agent-docs` too: a tool name bound twice is refused by the runtime). Opens PRs under GitHub App `arigsela-implementer`; called by a human (ask-hk) or the dispatcher (§T.116) |
+| `restarter` | `anthropic-claude-sonnet-5-6-restarter` | `kagent-stateless` | admin | `kagent-tool-server` bound twice: the 8 read tools `requireApproval: false`, and ONLY `k8s_delete_resource` `requireApproval: true`. Restarts the one pod a request names; the dispatcher opens its session after the implementer's `leak` or `rollout-pending` verdict and the owner approves the pending delete on the approvals page `https://dispatcher.arigsela.com/approvals` (Dex login; fallback `ask-hk --agent kagent/restarter --as-serviceaccount dispatcher/dispatcher --context <id> --task <task> --approve`) (§T.118, §T.119) |
 | `docs-checker` | `anthropic-claude-sonnet-5-5-docs-checker` | `docs-checker` (byo) | read | `agent-docs` (`get_file_contents`, `search_code`, `list_commits`, `get_commit`), nothing else. Finds lines in this repo's docs that no longer match the manifests they describe and proposes the corrected line; it never edits. A LangGraph app on kagent's BYO contract (code in `arigsela/claude-agents` `docs-checker/`) that picks its model per graph node (Haiku 5.5, Sonnet 5.5 to escalate): the ModelConfig decides the key the egress gateway injects, not the model of every call. Ask it `check all` or `check <path>` (§T.131); every Monday the `docs-checker-trigger` CronJob runs it over every doc and posts the findings to Slack (§T.132, "Weekly docs check" below) |
 | `bug-investigator` | `anthropic-claude-sonnet-5-5-bug-investigator` | `kagent-stateless` | read | `implementer` (6 read tools only), `taskboard-telemetry` (5 scoped Loki/Prometheus tools) and `taskboard-browser` (`replay_ui_steps`); its memory is the trigger's (§T.146, §T.148) |
 
@@ -261,8 +262,10 @@ Go ADK behaviour that matters here:
   taxonomy's runtime list) through a Harness `workload.command` override. Untested here.
 
 ## Model configs
-- **`anthropic-claude-sonnet-5-5`** and **`anthropic-claude-haiku-5-5`** (`model-configs/`):
-  Sonnet 5.5 for the agents that reason over several tools, Haiku 5.5 for the rest. Both read the
+- **`anthropic-claude-sonnet-5-6`**, **`anthropic-claude-sonnet-5-5`** and
+  **`anthropic-claude-haiku-5-5`** (`model-configs/`): Sonnet 5.6 for the agents that reason over
+  several tools, Sonnet 5.5 for `docs-checker` (its code allows only 5.5) and `bug-investigator`
+  (it moves with the n8n version it is compared with), Haiku 5.5 for the rest. All read the
   Vault-backed `kagent-anthropic` Secret, `stream: true`, `maxTokens: 16000`, prompt caching on.
   The API key never enters the sandbox: the controller compiles the Secret reference into an
   `ate-secret://` credential, and Substrate's egress gateway injects it into each model call.
@@ -735,6 +738,6 @@ that checkout, so `tests/taskboard/` checks the committed ConfigMap, checksums a
 - The 0.10 A2A skills (`a2aConfig.skills`) are gone: 1.0 generates the agent card. The skills each
   agent advertised are kept as comments in its AgentTemplate.
 
-[^sonnet-config]: Sonnet 5.5 ModelConfig (maxTokens, prompt caching)
+[^sonnet-config]: Sonnet 5.6 ModelConfig (maxTokens, prompt caching)
 [^httproute-mcp]: kagent-mcp HTTPRoute (/mcp and /agents/kagent/)
 [^browser-pin]: capability taxonomy (replay_ui_steps is read, pinned to taskboard-browser by server-pinned-tools)
