@@ -80,6 +80,22 @@
 # account" (DtjHnOSdz1h7Xpuw). Only the workflow is in Git; the credentials stay
 # in n8n's encrypted database with no Vault copy (base-apps/n8n/runbook.md). A
 # recreated credential gets a new id, which must then be updated here.
+#
+# feed-proxy.json — fetches RSS feeds for the feed-digest skill from the homelab's
+# address: GET https://n8n.arigsela.com/webhook/feed-proxy?feed=<key>. The skill
+# runs in Anthropic's cloud, and these sites answer 403 to it.
+#   Webhook (the same Header Auth credential as newsletter-digest-send.json)
+#     → Code (key → URL; the allowlist of feeds)
+#     → IF the key is known
+#         yes → HTTP Request → Respond with the feed and the site's own status,
+#               repeated in X-Upstream-Status
+#               (on a network error or timeout → Respond 502 JSON,
+#               X-Upstream-Status: network-error)
+#         no  → Respond 404 JSON listing the known keys
+# It takes keys, never a URL, so the token does not buy an open proxy into the
+# cluster network. A new feed needs its key here and in the skill's feeds.json.
+# The User-Agent says what it is; don't disguise it to get past bot protection.
+# Successful executions are not saved: each would store a whole feed.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -722,5 +738,265 @@ data:
             ]
           ]
         }
+      }
+    }
+  feed-proxy.json: |
+    {
+      "id": "feed-proxy",
+      "name": "Feed Proxy (feed-digest)",
+      "active": true,
+      "nodes": [
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000001",
+          "name": "Webhook GET /feed-proxy",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 2,
+          "position": [
+            0,
+            300
+          ],
+          "webhookId": "feed-proxy",
+          "parameters": {
+            "httpMethod": "GET",
+            "path": "feed-proxy",
+            "authentication": "headerAuth",
+            "responseMode": "responseNode",
+            "options": {}
+          },
+          "credentials": {
+            "httpHeaderAuth": {
+              "id": "SaXQfVQf0KtjbuR6",
+              "name": "Newsletter Digest Webhook Token"
+            }
+          }
+        },
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000002",
+          "name": "Resolve feed (allowlist)",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [
+            240,
+            300
+          ],
+          "parameters": {
+            "mode": "runOnceForAllItems",
+            "jsCode": "// Only these keys can be fetched: never accept a raw URL (avoids an open proxy / SSRF).\nconst FEEDS = {\n  'medium-kubernetes': 'https://medium.com/feed/tag/kubernetes',\n  'medium-devops':     'https://medium.com/feed/tag/devops',\n  'netflix-techblog':  'https://netflixtechblog.com/feed',\n  'devops-com':        'https://devops.com/feed/',\n  'reddit-devops':     'https://www.reddit.com/r/devops/.rss',\n  'reddit-sre':        'https://www.reddit.com/r/sre/.rss',\n  'reddit-sysadmin':   'https://www.reddit.com/r/sysadmin/.rss',\n};\nconst key = String($input.first().json.query?.feed || '');\nconst ok = Object.hasOwn(FEEDS, key); // not FEEDS[key]: 'constructor' would pass\nreturn [{ json: { key, url: ok ? FEEDS[key] : null, ok, known: Object.keys(FEEDS) } }];"
+          }
+        },
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000003",
+          "name": "Known feed?",
+          "type": "n8n-nodes-base.if",
+          "typeVersion": 2.2,
+          "position": [
+            480,
+            300
+          ],
+          "parameters": {
+            "conditions": {
+              "options": {
+                "caseSensitive": true,
+                "leftValue": "",
+                "typeValidation": "strict",
+                "version": 2
+              },
+              "conditions": [
+                {
+                  "id": "c0a1b2c3-0000-4000-8000-000000000001",
+                  "leftValue": "={{ $json.ok }}",
+                  "rightValue": true,
+                  "operator": {
+                    "type": "boolean",
+                    "operation": "true",
+                    "singleValue": true
+                  }
+                }
+              ],
+              "combinator": "and"
+            },
+            "options": {}
+          }
+        },
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000004",
+          "name": "Fetch feed",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [
+            720,
+            200
+          ],
+          "parameters": {
+            "method": "GET",
+            "url": "={{ $json.url }}",
+            "sendHeaders": true,
+            "headerParameters": {
+              "parameters": [
+                {
+                  "name": "User-Agent",
+                  "value": "feed-digest/1.0 (personal RSS reader; homelab n8n)"
+                },
+                {
+                  "name": "Accept",
+                  "value": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5"
+                }
+              ]
+            },
+            "options": {
+              "timeout": 20000,
+              "redirect": {
+                "redirect": {
+                  "followRedirects": true,
+                  "maxRedirects": 5
+                }
+              },
+              "response": {
+                "response": {
+                  "fullResponse": true,
+                  "neverError": true,
+                  "responseFormat": "text",
+                  "outputPropertyName": "data"
+                }
+              }
+            }
+          },
+          "onError": "continueErrorOutput"
+        },
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000005",
+          "name": "Return feed XML",
+          "type": "n8n-nodes-base.respondToWebhook",
+          "typeVersion": 1.1,
+          "position": [
+            960,
+            200
+          ],
+          "parameters": {
+            "respondWith": "text",
+            "responseBody": "={{ $json.data ?? '' }}",
+            "options": {
+              "responseCode": "={{ $json.statusCode }}",
+              "responseHeaders": {
+                "entries": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/xml; charset=utf-8"
+                  },
+                  {
+                    "name": "X-Upstream-Status",
+                    "value": "={{ String($json.statusCode) }}"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000007",
+          "name": "Fetch failed (502)",
+          "type": "n8n-nodes-base.respondToWebhook",
+          "typeVersion": 1.1,
+          "position": [
+            960,
+            340
+          ],
+          "parameters": {
+            "respondWith": "json",
+            "responseBody": "={{ JSON.stringify({ error: 'feed fetch failed', feed: $('Resolve feed (allowlist)').first().json.key, detail: String($json.error?.message ?? $json.error ?? '') }) }}",
+            "options": {
+              "responseCode": 502,
+              "responseHeaders": {
+                "entries": [
+                  {
+                    "name": "X-Upstream-Status",
+                    "value": "network-error"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "b1f0c6c2-1a01-4c1e-9a10-000000000006",
+          "name": "Unknown feed (404)",
+          "type": "n8n-nodes-base.respondToWebhook",
+          "typeVersion": 1.1,
+          "position": [
+            720,
+            420
+          ],
+          "parameters": {
+            "respondWith": "json",
+            "responseBody": "={{ JSON.stringify({ error: 'unknown feed', feed: $json.key, known: $json.known }) }}",
+            "options": {
+              "responseCode": 404
+            }
+          }
+        }
+      ],
+      "connections": {
+        "Webhook GET /feed-proxy": {
+          "main": [
+            [
+              {
+                "node": "Resolve feed (allowlist)",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Resolve feed (allowlist)": {
+          "main": [
+            [
+              {
+                "node": "Known feed?",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Known feed?": {
+          "main": [
+            [
+              {
+                "node": "Fetch feed",
+                "type": "main",
+                "index": 0
+              }
+            ],
+            [
+              {
+                "node": "Unknown feed (404)",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Fetch feed": {
+          "main": [
+            [
+              {
+                "node": "Return feed XML",
+                "type": "main",
+                "index": 0
+              }
+            ],
+            [
+              {
+                "node": "Fetch failed (502)",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      },
+      "settings": {
+        "executionOrder": "v1",
+        "saveDataSuccessExecution": "none"
       }
     }
