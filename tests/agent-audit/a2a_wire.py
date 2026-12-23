@@ -103,6 +103,11 @@ def session(namespace: str, name: str) -> bytes:
     return _len(15, _str(1, namespace) + _str(2, name))
 
 
+def session_1_1(namespace: str, name: str, uid: str = "bfa9e63d-b640-4a43-9383-cd6ded6d3764") -> bytes:
+    """kagent 1.1's Session: field 15 is AgentProvenance {ref = 1: ResourceReference, uid = 2}."""
+    return _len(15, _len(1, _str(1, namespace) + _str(2, name)) + _str(2, uid))
+
+
 def unknown_field(number: int, payload: bytes) -> bytes:
     """A length-delimited field the reader does not know (a newer kagent's)."""
     return _len(number, payload)
