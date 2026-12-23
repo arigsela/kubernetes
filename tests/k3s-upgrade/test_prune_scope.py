@@ -87,8 +87,8 @@ def test_atlantis_app_has_prune_disabled():
 
 
 def test_substrate_app_has_prune_disabled():
-    """The substrate chart (0.5.0-alpha2) renders the rustfs-data snapshot PVC with no annotations
-    and no values to add any, so, as for atlantis, the protection lives on the Application."""
+    """The substrate chart (1.1.0) renders the rustfs-data snapshot PVC with only Helm's own
+    `helm.sh/resource-policy: keep`, which Argo ignores, and no values to add more, so, as for atlantis, the protection lives on the Application."""
     app = yaml.safe_load((BASE_APPS / "substrate.yaml").read_text())
     automated = app["spec"]["syncPolicy"]["automated"]
     assert automated.get("prune") is False, (

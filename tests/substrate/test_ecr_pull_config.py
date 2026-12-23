@@ -23,10 +23,12 @@ PROVIDER_FIELDS = {"name", "matchImages", "defaultCacheDuration", "apiVersion", 
 # Go's time.ParseDuration, which metav1.Duration uses: "0", or one or more <number><unit>.
 GO_DURATION = re.compile(r"[-+]?(0|((\d+(\.\d*)?|\.\d+)(ns|us|µs|μs|ms|s|m|h))+)")
 
-# What the chart puts in atelet's own environment, and so in the provider's (exec.go:63-65 unions
-# them; the config's env wins). Chart 0.5.0-alpha2, templates/atelet.yaml:186-197, when
-# rustfs.enabled. The test pins the chart version below so a bump forces this list to be re-derived.
-CHART_VERSION = "0.5.0-alpha2"
+# What the chart has put in atelet's own environment, and so in the provider's (exec.go unions
+# them; the config's env wins). Chart 0.5.0-alpha2 set these when rustfs.enabled. Chart 1.1.0 sets
+# none of them: the store's credentials moved to the objectstore-plugin container. The list stays
+# as the case to survive, because the provider env that blanks them costs nothing and a later chart
+# may move them back. The version below makes a bump re-derive it from the rendered DaemonSet.
+CHART_VERSION = "1.1.0"
 INHERITED_WITH_RUSTFS = {"AWS_REGION", "AWS_ENDPOINT_URL", "AWS_S3_USE_PATH_STYLE",
                          "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}
 # Variables that change which credentials the AWS SDK uses or where it sends the request. Any of them

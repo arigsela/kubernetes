@@ -14,7 +14,7 @@ metadata:
 spec:
   description: Replays UI steps in headless Chromium on a throwaway copy of the live Taskboard (fresh database with demo data; no URL input, no credential)
   protocol: STREAMABLE_HTTP
-  url: http://taskboard-browser-mcp.kagent:3000/mcp
+  url: http://taskboard-browser-mcp.kagent.svc.cluster.local:3000/mcp
   timeout: 90s
   sseReadTimeout: 5m0s
   terminateOnClose: true

@@ -1,7 +1,8 @@
 # Pin the rustfs snapshot volume to k3s-worker-02 — the one thing the substrate chart cannot do.
 #
-# The chart's rustfs-data PVC has no annotations or storageClassName and its Deployment has no
-# nodeSelector/affinity (substrate 0.5.0-alpha2 templates/rustfs.yaml). On local-path
+# The chart's rustfs-data PVC takes no annotations or storageClassName from values. (Since 1.x the
+# chart has `rustfs.nodeSelector`, which places the POD; this policy, already in place, places the
+# VOLUME, and the pod follows it.) On local-path
 # (WaitForFirstConsumer) the volume would land on whichever worker the scheduler first picks
 # (never k3s-control-01: tainted, and rustfs has no toleration) and stay there.
 # k3s-worker-02 is chosen on purpose: 114.7 GiB free vs 54.3 GiB on k3s-worker-01 (read

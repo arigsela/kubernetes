@@ -4,8 +4,9 @@
 # this repo's docs that no longer match the manifests they describe, built in
 # arigsela/claude-agents docs-checker/ to kagent's BYO contract: A2A v1 over gRPC on the runtime
 # port, GET /readyz on 8081, task state in the controller's TaskStore. Written for kagent
-# 1.0.0-alpha14 (§T.128): the image reads KAGENT_CONFIG_JSON as alpha14's ADKConfig and the
-# `kagent.runtime.v1` TaskStore, and refuses to start on alpha11's bare agent config.
+# 1.1.0 (§T.154): the image fetches its config bundle with KAGENT_BOOTSTRAP_JSON at the golden
+# boot, keeps it on /data, and refuses to start on an older controller's KAGENT_CONFIG_JSON. So
+# the image and the controller move together, in both directions.
 #
 # A byo runtime need not honour per-binding tool selection or requireApproval, so the guardrail
 # is around it, not in it: admission (agent-capability-runtime) admits this Harness only because
@@ -30,12 +31,12 @@ spec:
     # rejects it and the validator fails on it, so nothing deploys until the image is pushed and
     # pinned. atelet pulls it itself with the ECR credential provider (base-apps/substrate.yaml,
     # §T.129); the cluster's `ecr-registry` pull secret does not reach Substrate.
-    image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/docs-checker@sha256:2bcc73db8c83fc7cbbf787df95a77b4be717af3824c1fbc47a153e8c9eede634
+    image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/docs-checker@sha256:2aabe892c389e01f0f2e80ad2e97ce1218787f8bedaf3449a111f7603ab0f23e
     # A byo Harness must name its entrypoint (CRD rule). This is the console script in the image's
     # uv-managed venv (docs-checker README, "Container").
     command:
       - /app/.venv/bin/docs-checker
-  # Literal env only (alpha14 has no secret-backed env). Everything not set here keeps the code
+  # Literal env only (a Harness has no secret-backed env). Everything not set here keeps the code
   # defaults, the reviewed settings: the one repository arigsela/kubernetes, the per-node models
   # (Haiku 5.5, Sonnet 5.5 to escalate), the run budgets (docs-checker README, "Configuration").
   # Secrets never enter the sandbox: the model key and any Secret-backed MCP header hold a
@@ -60,6 +61,6 @@ spec:
     workerPoolRef:
       name: kagent-default
     snapshotPolicy:
-      # MUST match the Substrate install's RustFS bucket: see kagent-memory.yaml. On alpha14 a
+      # MUST match the Substrate install's RustFS bucket: see kagent-memory.yaml. A
       # snapshot keeps only /data, where docs-checker keeps its LangGraph checkpoints.
       location: s3://ate-snapshots/kagent/

@@ -111,7 +111,7 @@ def test_service_keeps_the_url_the_remote_binds(name):
     remote = [d for d in yaml.safe_load_all((REPO / "base-apps/kagent" / remote_file).read_text())
               if d and d["kind"] == "RemoteMCPServer"][0]
     assert remote["metadata"]["name"] == remote_name
-    assert remote["spec"]["url"] == f"http://{name}.kagent:3000/mcp"
+    assert remote["spec"]["url"] == f"http://{name}.kagent.svc.cluster.local:3000/mcp"
     assert svc["spec"]["selector"] == one(name, "Deployment")["spec"]["selector"]["matchLabels"]
 
 

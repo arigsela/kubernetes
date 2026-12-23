@@ -1,9 +1,9 @@
-# kagent 1.0.0-alpha14 (§T.128; plan docs/superpowers/plans/2026-10-18-kagent-alpha14-migration.md).
+# kagent 1.1.0 (§T.154; plan docs/superpowers/plans/2026-12-23-kagent-1-1-migration.md).
 # Needs, already in place:
 #   * Agent Substrate (base-apps/substrate*.yaml): agents run as Substrate actors.
 #   * database kagent_v1 and Secrets kagent-postgres-owner / kagent-postgres-readwrite
 #     (base-apps/postgresql/init-kagent-v1-db.yaml, base-apps/kagent/kagent-postgres-{owner,readwrite}-external-secret.yaml).
-#   * kagent-crds 1.0.0-alpha14 (base-apps/kagent-crds.yaml). The kmcp subchart is gone since alpha14.
+#   * kagent-crds 1.1.0 (base-apps/kagent-crds.yaml). The kmcp subchart is gone since alpha14.
 # The agents themselves (AgentTemplates, Harnesses, Agents, ModelConfigs) live in
 # base-apps/kagent/ and are synced by the kagent-secrets app; none is rendered by this chart.
 #
@@ -24,7 +24,7 @@ spec:
   source:
     chart: kagent
     repoURL: ghcr.io/kagent-dev/kagent/helm
-    targetRevision: 1.0.0-alpha14
+    targetRevision: 1.1.0
     helm:
       valuesObject:
         # Two logins since alpha14 (kagent#3160): the owner migrates at startup and owns the
@@ -67,7 +67,7 @@ spec:
             # and the push-notification JWT issuer. External clients ("ask hk", Backstage) reach the
             # agents through the kagent-mcp HTTPRoute (/agents/kagent/ -> kagent-controller:8083),
             # behind the IP allow-list. Agent pods do not use this: the controller injects the
-            # in-cluster http://kagent-controller.kagent:8083 into them.
+            # in-cluster http://kagent-controller.kagent.svc.cluster.local:8083 into them.
             publicUrl: https://kagent-mcp.arigsela.com
           sessions:
             # Sessions idle for 30 days are deleted (chart default 7 days). A homelab agent is often
@@ -77,21 +77,32 @@ spec:
             idleTtl: 2592000s
           # Agents run as Agent Substrate actors (base-apps/substrate.yaml). These are the names
           # the substrate release (named `substrate`, in ate-system) renders; `kagent install`
-          # uses the same two values.
+          # uses the same values. Since Substrate 1.0 the router admits only mTLS clients on its
+          # ingressAllowedSPIFFEIDs list (base-apps/substrate.yaml), so this is https, with the
+          # client certificate substrateClientCertificate projects below. actorJwtIssuer must equal
+          # Substrate's ateApi.actorJWTIssuer (both left at the default): the controller fetches
+          # its signing keys at startup and verifies every actor's TaskStore call with them.
           substrate:
             apiEndpoint: dns:///api.ate-system.svc:443
-            routerUrl: http://atenet-router.ate-system.svc:80
+            routerUrl: https://atenet-router.ate-system.svc:443
+            actorJwtIssuer: https://idp.ate-system.svc
           # Traces → the cluster collector (gRPC 4317; http:// = no TLS), which keeps every kagent
           # trace (service.namespace=kagent) and forwards to Tempo and Coroot (§V.104). Not straight
           # to Coroot: kagent's exporters gzip and Coroot's receiver refuses gzip, so nothing ever
           # arrived (§B.37). No OTLP logs: the controller's stdout reaches Loki through Alloy and a
-          # session's through ateom. Metrics stay with Prometheus. The same for the agent runtimes
+          # session's through the worker pods. Metrics stay with Prometheus. The same for the agent runtimes
           # (runtimeDefaults), which on alpha11 inherited the single otel block.
           telemetry:
             traces:
               endpoint: http://otel-collector.tracing.svc.cluster.local:4317
               protocol: grpc
           runtimeDefaults:
+            # Substrate 1.0 refuses an actor without CPU and memory limits. These are the chart
+            # defaults, stated because they are now a real ceiling per session: before, an actor
+            # was bounded only by its worker (2 CPU / 4Gi, below). A Harness overrides them with
+            # spec.resources; a change here gives every Agent a new revision.
+            cpu: "1"
+            memory: 1Gi
             telemetry:
               traces:
                 endpoint: http://otel-collector.tracing.svc.cluster.local:4317
@@ -99,7 +110,7 @@ spec:
 
         controller:
           image:
-            tag: "1.0.0-alpha14@sha256:7f9958d696623b04332519e2a0a22c756724539c9e269f6ee626e0aeb102cd42"
+            tag: "1.1.0@sha256:f08eed251c7d5a7fd4c5441575b776c7bd26a63a8989cabd2f003c4caee89ac4"
           # alpha11's `controller.substrate.enabled: true` did two things: configure the
           # Substrate endpoints (now config.substrate above) AND project the Substrate
           # ServiceDNS trust bundle and the PodIdentity certificate into the controller
@@ -126,7 +137,7 @@ spec:
           name: kagent-default
           replicas: 2
           sandboxClass: gvisor
-          workerImage: ghcr.io/kagent-dev/substrate/ateom-gvisor:v0.5.0-alpha2@sha256:5869cdace628f93d39d913e41f91f2862db8bb7ca8ae2c6c756ee31015b3d719
+          workerImage: ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.1.0@sha256:fe6bac980af991c432ea1ce65c6cc20a38e518fb96593fc0bde9117f5e0ca1d0
           template:
             resources:
               requests:
@@ -138,7 +149,7 @@ spec:
 
         ui:
           image:
-            tag: "1.0.0-alpha14@sha256:3795ceebd70e3e17d2fb6500ffab1eb8d1f366c4c605ba90d90c9f811ef0344d"
+            tag: "1.1.0@sha256:6b033ded4368121fa9df7498274a9d26bf1896fc8bbd1325ab48df3b38ced5e0"
 
         # The chart ALWAYS renders `default-model-config`: Argo drops a `null` value, so
         # `providers: null` left the chart default in place (OpenAI gpt-4.1-mini, no key) on
@@ -174,11 +185,6 @@ spec:
           tools:
             image:
               tag: "0.3.0@sha256:cb89eb76216195a90cac73846b447525b6e6e33e45154d1ded9621bf11340315"
-
-        # grafana-mcp never worked here (it pointed at grafana.kagent:3000; Grafana lives in
-        # `logging`) and nothing binds it.
-        grafana-mcp:
-          enabled: false
 
   destination:
     server: https://kubernetes.default.svc

@@ -24,7 +24,7 @@ spec:
   source:
     chart: substrate-podcert
     repoURL: ghcr.io/kagent-dev/substrate/helm
-    targetRevision: 0.5.0-alpha2
+    targetRevision: 1.1.0
     helm:
       releaseName: substrate-podcert
       valuesObject:
@@ -32,7 +32,7 @@ spec:
           # The chart renders one component image, <registry>/<repository>/podcertcontroller:<tag>,
           # so the shared tag can carry the digest. (The substrate chart cannot do this: four
           # components share one tag there. See base-apps/substrate.yaml.)
-          tag: v0.5.0-alpha2@sha256:f6c33a1ab8a9f177cbf78bde11ef5a0ca98e1e6bce4ed6e6317bb2c57464d220
+          tag: v1.1.0@sha256:87d84ee05f8f00e5d4e8ce3d1c3f1acf01735550fec160c7c863d798c78997a5
   destination:
     server: https://kubernetes.default.svc
     namespace: podcertificate-controller-system

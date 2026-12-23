@@ -11,7 +11,7 @@ metadata:
 spec:
   description: GitHub MCP for the implementer agent (arigsela/kubernetes, branches and pull requests under its own App)
   protocol: STREAMABLE_HTTP
-  url: http://implementer-mcp.kagent:3000/mcp
+  url: http://implementer-mcp.kagent.svc.cluster.local:3000/mcp
   timeout: 30s
   sseReadTimeout: 5m0s
   terminateOnClose: true

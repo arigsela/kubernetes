@@ -14,7 +14,7 @@ spec:
   # It points at that Service's streamable-HTTP endpoint.
   description: Read-only GitHub MCP for the agent-docs (arigsela/kubernetes@main)
   protocol: STREAMABLE_HTTP
-  url: http://agent-docs-mcp.kagent:3000/mcp
+  url: http://agent-docs-mcp.kagent.svc.cluster.local:3000/mcp
   timeout: 30s
   sseReadTimeout: 5m0s
   terminateOnClose: true

@@ -1,4 +1,4 @@
-# kagent 1.0.0-alpha14 CRDs: api.kagent.dev/v1alpha3 (Agent, AgentTemplate, Harness, ModelConfig,
+# kagent 1.1.0 CRDs: api.kagent.dev/v1alpha3 (Agent, AgentTemplate, EgressPolicy, Harness, ModelConfig,
 # ModelProviderConfig, RemoteMCPServer, SandboxTemplate). The kmcp subchart and `mcpservers.kagent.dev`
 # are gone since alpha14 (kagent#3223); the three MCP servers are plain Deployments since §T.126, so
 # pruning that CRD removes nothing that is used.
@@ -17,7 +17,7 @@ spec:
   source:
     chart: kagent-crds
     repoURL: ghcr.io/kagent-dev/kagent/helm
-    targetRevision: 1.0.0-alpha14
+    targetRevision: 1.1.0
   destination:
     server: https://kubernetes.default.svc
     namespace: kagent

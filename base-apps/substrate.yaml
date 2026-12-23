@@ -3,7 +3,7 @@
 # base-apps/substrate/docs.md.
 #
 # The release MUST be named `substrate` in `ate-system`: the chart then renders bare names, so
-# kagent reaches it at dns:///api.ate-system.svc:443 and http://atenet-router.ate-system.svc:80
+# kagent reaches it at dns:///api.ate-system.svc:443 and https://atenet-router.ate-system.svc:443
 # (the values `kagent install` hard-codes). Its prerequisites — CA pools, the Postgres connection
 # Secrets, ate-api-authentication — come from substrate-config (wave -3); the CRDs from
 # substrate-crds (-4); pod certificates from substrate-podcert (-2).
@@ -14,18 +14,20 @@
 # bump stops rendering is left behind (Argo shows it as "requires pruning"); delete it by hand.
 #
 # IMAGES. Third-party images are digest-pinned by the chart itself (rustfs, aws-cli,
-# agentgateway). The four Substrate components (ateapi, atecontroller, atelet,
-# kubernetes-secrets) CANNOT be: the chart builds all four from one shared `image.tag`, so a
-# digest there would be wrong for three of them. They run by the release tag v0.5.0-alpha2;
-# the digests below are what that tag resolved to on 2026-10-11, recorded so drift is checkable
+# agentgateway). The six Substrate components (ateapi, atecontroller, atelet, ate-idp-server,
+# objectstore-plugin, kubernetes-secrets) CANNOT be: the chart builds all six from one shared
+# `image.tag`, so a digest there would be wrong for five of them. They run by the release tag
+# v1.1.0; the digests below are what that tag resolved to on 2026-12-23, recorded so drift is checkable
 # (base-apps/substrate/runbook.md "Check the component image digests"):
-#   ateapi             sha256:3a29e84c6ad2939c507ecc239fbe0fe67906116d768f77ae78458a5cc8eab146
-#   atecontroller      sha256:5deadd4732a8acd65944ba86655f34b13003937e7c516788638d07f5b137fd40
-#   atelet             sha256:fe7a4f324d25bb282eb6c0664af61d0f538053b9c42f725173cdb1ef7afaa05f
-#   kubernetes-secrets sha256:3594e9e14b11904253aac5a42967a2711e8bb54868d3042e42517998b94d849b
+#   ateapi             sha256:de3bd74b35256ea1e8217eca0b7e046bb3712ddbcafa55686ca7adcf5f192261
+#   atecontroller      sha256:f94f665315804d17309b4126563b75122e53bb3b78ed324371162d4a4f524f3c
+#   atelet             sha256:0e8521a03e77f9405163f616a09ea183fa6a28a00a068cc7cc87842ddafe5094
+#   ate-idp-server     sha256:437256c878c697233f75078475ac89860ddc2e440fa5857fdc9aba336a56b43d
+#   objectstore-plugin sha256:5e389573a8df6044f1e1ed62b7c141e7827fe2d9a6503991956b1509b944fab5
+#   kubernetes-secrets sha256:33732abc70523aecbe84c049eefab11fb02988433d39838c16e5417403f049ce
 #
-# SECURITY PROFILE (nothing privileged): atelet runs as root with DAC_OVERRIDE and hostPorts
-# 8085/9090, and mounts /opt/ate-image-credential-provider read-only (the docs-checker pull key,
+# SECURITY PROFILE (nothing privileged): atelet runs as root with DAC_OVERRIDE (no hostPorts
+# since 1.x), and mounts /opt/ate-image-credential-provider read-only (the docs-checker pull key,
 # §V.100); worker pods (rendered by ate-controller from kagent's WorkerPool, in `kagent`) run
 # as UID 0 with 13 capabilities and seccomp/AppArmor Unconfined. The repo's Deny admission
 # policies match only agents and externalsecrets; the audit-only hygiene policies exclude
@@ -44,7 +46,7 @@ spec:
   source:
     chart: substrate
     repoURL: ghcr.io/kagent-dev/substrate/helm
-    targetRevision: 0.5.0-alpha2
+    targetRevision: 1.1.0
     helm:
       releaseName: substrate
       valuesObject:
@@ -65,13 +67,37 @@ spec:
           ownerRole: substrate_owner
           schema: substrate
 
+        # What `kagent install` 1.1.0 sets on this chart (go/core/pkg/install/plan.go,
+        # substrateInstallValues). Each one is a default-deny or an off switch kagent needs lifted:
+        #   * preview: a Harness names its own snapshot location, and a runtime fetches its
+        #     configuration before its first turn under a golden egress policy.
+        #   * bootstrapOwners: ate-api-server authorizes callers since 0.7; the kagent controller
+        #     needs global owner to create the atespace. The ServiceAccount `ate-client`, the
+        #     identity `kubectl ate` uses, is left OUT on purpose: whoever can mint its token
+        #     would own every actor, and nothing here uses it.
+        #   * ingressAllowedSPIFFEIDs: who may reach an actor through the router (mTLS). Empty
+        #     denies everyone. Only the controller.
+        # The namespace label ate.dev/api-access=true on `kagent` (base-apps/kagent-secrets.yaml)
+        # is the fourth piece: the chart's NetworkPolicy admits ate-api-server callers by it.
+        preview:
+          - PerTemplateSnapshotLocation
+          - GoldenEgressPolicy
+        ateApi:
+          authorization:
+            bootstrapOwners:
+              - spiffe://cluster.local/ns/kagent/sa/kagent-controller
+        atenetRouter:
+          ingressAllowedSPIFFEIDs:
+            - spiffe://cluster.local/ns/kagent/sa/kagent-controller
+
         # Session snapshot store: the chart's bundled rustfs (S3 API), bucket ate-snapshots at
         # http://rustfs.ate-system.svc:9000 (path-style). Harness snapshotPolicy.location must
         # point here (base-apps/substrate/docs.md). AWS S3 is a follow-on: ate-api-server has no
         # extraEnv for AWS credentials (kagent-dev/substrate#64).
         #   * accessKey/secretKey stay the chart defaults ON PURPOSE: the chart can only take
         #     literal values (no Secret reference), and anything set here is public in this
-        #     repo. base-apps/substrate/networkpolicy-rustfs.yaml is the access control.
+        #     repo. The chart's own NetworkPolicy `rustfs` is the access control: only atelet,
+        #     ate-api-server and the bucket-init Job may open its S3 port.
         #   * The 1Gi PVC is pinned to k3s-worker-02 by base-apps/substrate/rustfs-pvc-placement.yaml
         #     (the chart has no nodeSelector or PVC annotations).
         rustfs:

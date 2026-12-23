@@ -194,9 +194,8 @@
       allowedVersions: '<3.15',
     },
     {
-      // kagent 1.0 is built against one Substrate version (1.0.0-alpha11 -> 0.5.0-alpha2, its
-      // go.mod), and every alpha so far has needed clean databases. So the five charts move in
-      // ONE PR, and only when someone ticks it on the Dependency Dashboard: a Substrate-only
+      // kagent is built against one Substrate version (1.1.0 -> 1.1.0, its go.mod), and every
+      // bump up to 1.1.0 has needed clean databases. So the five charts move in ONE PR, and only when someone ticks it on the Dependency Dashboard: a Substrate-only
       // update waits there instead of arriving as a PR. The image digests pinned in the values
       // are NOT seen by Renovate (Helm valuesObject); the PR note lists them.
       description: 'kagent and Agent Substrate charts move in lockstep, never Substrate alone, and only on approval.',
