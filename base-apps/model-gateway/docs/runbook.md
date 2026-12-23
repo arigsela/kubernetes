@@ -98,7 +98,7 @@ The gateway runs the MCP adapters' image (`scripts/build-agentgateway-image.sh`)
 both. Before merging one:
 
 1. Run the local proof on the new image (`tests/model-gateway/proof/run-proof.sh`) and record it
-   next to `results-2026-11-02.md`.
+   next to `results-2026-12-23.md`.
 2. Dump the database. The plain `postgresql` instance has no scheduled backup:
    `kubectl -n postgresql exec deploy/postgresql -- sh -c 'pg_dump -U "$POSTGRES_USER" -d model_gateway -Fc' > model_gateway-$(date -u +%Y%m%dT%H%M%SZ).dump`
 
@@ -116,3 +116,7 @@ kubectl -n postgresql exec deploy/postgresql -- sh -c \
 ```
 
 All of this was run locally on 2026-11-02 (`tests/model-gateway/proof/results-2026-11-02.md`).
+
+Going back from 1.8.1 to 1.7.0 needs no SQL: reverting the pull request is enough. 1.8 adds a table,
+`_agentgateway_budget_migrations`, which 1.7.0 ignores (run locally on 2026-12-23,
+`tests/model-gateway/proof/results-2026-12-23.md`).

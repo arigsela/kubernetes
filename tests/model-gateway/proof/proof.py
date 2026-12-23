@@ -29,8 +29,8 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 import model_budgets as mb  # noqa: E402
 
-IMAGE = ("852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.7.0"
-         "@sha256:3deb61f286641d4577202d11a10d5e7c1dcf83f23c6f44692f36d9310d894b8e")
+IMAGE = ("852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.8.1"
+         "@sha256:24a1a47a69f4098aaa782432a49cdbd58a79f28d649b9525e4568b4978ee673e")
 NET = "mgproof"
 ALPINE = "alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
 VOLUME = "mgproof-files"
@@ -353,7 +353,8 @@ def main() -> int:
     text_rows = q("select count(*) from request_logs where attributes_json::text like '%MOCK429%' "
                   "or attributes_json::text like '%kagent_extra%'")
     check("13. Postgres holds budget counts and request metadata only (no payloads, no message text)",
-          set(tables) == {"budget_usage", "request_logs", "request_log_payloads", "_agentgateway_request_log_migrations"}
+          set(tables) == {"budget_usage", "request_logs", "request_log_payloads", "_agentgateway_request_log_migrations",
+                         "_agentgateway_budget_migrations"}
           and payloads == "0" and text_rows == "0", f"tables {tables}, payload rows {payloads}, rows with message text {text_rows}")
 
     # Metrics for the alerts (Task 8): what a refusal and a charge look like per group

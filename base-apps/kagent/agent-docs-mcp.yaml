@@ -157,7 +157,7 @@ spec:
           # Built here from the pinned static release binary (images/agentgateway/,
           # scripts/build-agentgateway-image.sh, §T.133): upstream publishes no musl image after
           # v1.3.1, and only a musl build has --copy-self. Same tag in all three servers.
-          image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.7.0@sha256:3deb61f286641d4577202d11a10d5e7c1dcf83f23c6f44692f36d9310d894b8e
+          image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.8.1@sha256:24a1a47a69f4098aaa782432a49cdbd58a79f28d649b9525e4568b4978ee673e
           args: ["--copy-self", "/adapterbin/agentgateway"]
           volumeMounts:
             - name: binary
