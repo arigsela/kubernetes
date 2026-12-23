@@ -151,6 +151,12 @@ def test_agent_falls_back_to_the_revision():
     assert aa.v1_agent_id(b"\xff", None, None) == aa.UNATTRIBUTED
 
 
+def test_agent_of_a_kagent_1_1_session():
+    """1.1 moved the reference one level down and put the Agent's uid beside it."""
+    assert aa.v1_agent_id(wire.session_1_1("kagent", "k8s-agent"), "other", "x") == K8S_AGENT
+    assert aa.v1_agent_id(wire.session_1_1("n8n", "a"), None, None) == "n8n__NS__a"
+
+
 # ------------------------------------------------- the ungated finding, per call
 
 def test_approved_delete_is_gated(records):
@@ -200,6 +206,40 @@ def test_one_approval_does_not_excuse_another_call_in_the_session(records):
 def test_idle_deleted_finding_still_alerts(records):
     hits = [f for f in _findings(records) if f["session"] == S["idle-deleted"]]
     assert [(f["agent"], f["tool"]) for f in hits] == [(aa.UNATTRIBUTED, "k8s_patch_resource")]
+
+
+def _reply_rows(error, *, asked):
+    """A k8s_delete_resource call and its reply; with `asked`, the human was asked and said no."""
+    call = {"id": "c1", "name": "k8s_delete_resource", "args": {"resource_name": "x"}}
+    ask = {"type": "tool_approval_request", "tools": [{"id": "adk-1", "call_id": "c1", "name": call["name"], "args": {}}]}
+    no = {"type": "tool_approval_response", "approvals": [{"id": "adk-1", "approved": False}]}
+    key = "kagent.dev/a2a/part-type"
+    rows = [_row(wire.stream_artifact(T, C, wire.artifact("a1", [_data_part("function_call", call, key)])))]
+    if asked:
+        rows += [_row(wire.stream_status(T, C, 6, wire.message("m1", aa.ROLE_AGENT, [wire.part(text="ok?")],
+                                                               metadata={aa.HITL_EXTENSION: ask}))),
+                 _row(wire.stream_message(wire.message("m2", aa.ROLE_USER, [wire.part(text="no")],
+                                                       metadata={aa.HITL_EXTENSION: no})))]
+    return rows + [_row(wire.stream_artifact(T, C, wire.artifact("a2", [_data_part(
+        "function_response", {"id": "c1", "name": call["name"], "response": {"error": error, "isError": True}}, key)])))]
+
+
+@pytest.mark.parametrize("error", ["Tool call was rejected by user.",
+                                   "Tool call was rejected by user. Reason: cutover test, keep the pod"])
+def test_a_kagent_1_1_rejection_is_not_a_finding(error):
+    """go/adk/pkg/agent/agent.go rejectedToolMessage @ v1.1.0. Seen live 2026-12-23: every
+    rejected call was reported as one that ran without approval."""
+    recs = aa.iter_calls_v1(_reply_rows(error, asked=True))
+    assert aa.report_ungated(recs, {"k8s_delete_resource"}) == []
+    assert [aa.approval_outcome(e) for e in aa.gate_evidence(recs).values()] == ["rejected"]
+
+
+@pytest.mark.parametrize("error", ["Tool call was rejected by user.", "call is rejected"])
+def test_a_tool_cannot_claim_its_own_rejection(error):
+    """The reply is the tool server's text. With no request on record nobody was asked, so a reply
+    that says "rejected" must not clear the call."""
+    recs = aa.iter_calls_v1(_reply_rows(error, asked=False))
+    assert [f["call_id"] for f in aa.report_ungated(recs, {"k8s_delete_resource"})] == ["c1"]
 
 
 def test_a_call_that_ran_without_an_approved_decision_is_flagged():

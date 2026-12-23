@@ -306,7 +306,8 @@ def iter_calls(event_rows):
 # call_id, name, args}]}. The human's answer comes back as a message with {type:
 # tool_approval_response, approvals: [{id, approved}]}, which the runtime re-emits
 # as a working status update "for history/audit" (go/adk/pkg/a2a/hitl.go,
-# executor.go). A rejected call then returns the error "call is rejected". Unlike
+# executor.go). A rejected call then returns the error "call is rejected" (since
+# kagent 1.1: "Tool call was rejected by user.[ Reason: ...]", go/adk/pkg/agent). Unlike
 # 0.10, every piece carries the tool call's id, so approval is decided PER CALL.
 #
 # The decoder below is a minimal protobuf wire reader (no dependency, so the
@@ -327,6 +328,8 @@ GATE_MARKERS = (
     ("requires confirmation, please approve or reject", "confirmation-requested"),
     ("call is rejected", "rejected"),
 )
+# kagent 1.1's own reply to a rejected call (rejectedToolMessage); the human's reason follows it.
+REJECTED_PREFIX = "Tool call was rejected by user."
 # A session's Agent is known only while its `session` row exists. kagent's idle
 # sweeper (sessionIdleTTL, default 168h) deletes the row but keeps the events.
 UNATTRIBUTED = "unattributed"
@@ -458,7 +461,11 @@ _SCHEMAS = {
     "TaskArtifactUpdateEvent": {1: ("task_id", "str", False), 2: ("context_id", "str", False),
                                 3: ("artifact", "Artifact", False), 4: ("append", "bool", False),
                                 5: ("last_chunk", "bool", False), 6: ("metadata", "struct", False)},
+    # Session is read twice: 1.0 has the reference itself in field 15, 1.1 wraps it in
+    # AgentProvenance {ref = 1, uid = 2}. 1.0 rows still exist in the archived dumps.
     "Session": {15: ("agent", "ResourceReference", False)},
+    "Session11": {15: ("agent", "AgentProvenance", False)},
+    "AgentProvenance": {1: ("ref", "ResourceReference", False)},
     "ResourceReference": {1: ("namespace", "str", False), 2: ("name", "str", False)},
 }
 ROLE_USER, ROLE_AGENT = 1, 2
@@ -509,10 +516,17 @@ def v1_agent_id(session_data, agent_name: str | None = None, namespace: str | No
     """
     ref: dict = {}
     if session_data:
+        # 1.1 first: a 1.0 namespace string does not parse as a reference with a name, while a
+        # 1.1 reference would read as a (garbled) 1.0 namespace.
         try:
-            ref = _decode("Session", bytes(session_data)).get("agent") or {}
+            ref = (_decode("Session11", bytes(session_data)).get("agent") or {}).get("ref") or {}
         except (ProtoError, struct.error):
             ref = {}
+        if not ref.get("name"):
+            try:
+                ref = _decode("Session", bytes(session_data)).get("agent") or {}
+            except (ProtoError, struct.error):
+                ref = {}
     ns, name = ref.get("namespace"), ref.get("name")
     if not name:
         ns, name = namespace, agent_name
@@ -545,6 +559,8 @@ def _gate(response) -> str | None:
         for marker, gate in GATE_MARKERS:
             if error.endswith(marker):
                 return gate
+        if error.startswith(REJECTED_PREFIX):
+            return "rejected"
     return None
 
 
@@ -732,6 +748,9 @@ def gate_evidence(records) -> dict[tuple[str, str], dict]:
     for this call, what did the human decide, and did the tool actually run.
 
     0.10 records carry no call ids and never appear here.
+
+    A "rejected" reply is text from the tool's side, so it counts only for a call whose
+    approval was requested. Without a request nobody was asked, and the call counts as run.
     """
     evidence: dict[tuple[str, str], dict] = {}
 
@@ -739,6 +758,7 @@ def gate_evidence(records) -> dict[tuple[str, str], dict]:
         return evidence.setdefault((session, call_id),
                                    {"requested": False, "decisions": [], "executed": False})
 
+    rejected_replies = []
     for r in records:
         if r["kind"] == "call" and r.get("tool") == CONFIRM_TOOL and r.get("for_call"):
             entry(r["session"], r["for_call"])["requested"] = True
@@ -748,12 +768,17 @@ def gate_evidence(records) -> dict[tuple[str, str], dict]:
             e["decisions"].append(r["decision"])
         elif r["kind"] == "response" and r.get("call_id"):
             e = entry(r["session"], r["call_id"])
-            if r.get("gate"):
+            if r.get("gate") == "rejected":
+                rejected_replies.append(e)
+            elif r.get("gate"):
                 e["requested"] = True
-                if r["gate"] == "rejected":
-                    e["decisions"].append("rejected")
             else:
                 e["executed"] = True
+    for e in rejected_replies:
+        if e["requested"]:
+            e["decisions"].append("rejected")
+        else:
+            e["executed"] = True
     return evidence
 
 
