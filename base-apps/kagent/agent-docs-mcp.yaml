@@ -167,7 +167,7 @@ spec:
             limits: {cpu: 100m, memory: 64Mi}
       containers:
         - name: mcp-server
-          image: ghcr.io/github/github-mcp-server:v1.14.0@sha256:7aaeeec9ae4fe9a736d100c1ff0798f3c219b5009e05f5d3945fcacb13cc196b
+          image: ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6
           command: ["/adapterbin/agentgateway"]
           args: ["-f", "/config/local.yaml"]
           ports:

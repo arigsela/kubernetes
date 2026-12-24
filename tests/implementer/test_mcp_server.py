@@ -23,7 +23,7 @@ def loaded_tools() -> list[str]:
 
 
 def test_server_is_the_pinned_github_mcp_server_in_stdio_mode():
-    assert main_container()["image"].startswith("ghcr.io/github/github-mcp-server:v1.14.0@sha256:")
+    assert main_container()["image"].startswith("ghcr.io/github/github-mcp-server:v2.4.1@sha256:")
     target = stdio_target()
     assert target["cmd"] == "./github-mcp-server" and target["args"][0] == "stdio"
     assert "--read-only" not in target["args"] and "--toolsets" not in target["args"]
