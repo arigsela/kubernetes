@@ -208,13 +208,15 @@ spec:
               readOnly: true
           # agentgateway plus one Python process with a few threads. First size, 2026-10-27;
           # resize from the "Container near memory limit" alert if it fires.
+          # 2026-12-24, "Container near memory limit" (91% of 256Mi, no restarts): limit
+          # 256Mi -> 384Mi, request 64Mi -> 96Mi.
           resources:
             requests:
               cpu: 20m
-              memory: 64Mi
+              memory: 96Mi
             limits:
               cpu: 200m
-              memory: 256Mi
+              memory: 384Mi
       volumes:
         - name: config
           configMap:
