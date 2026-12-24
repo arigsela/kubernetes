@@ -15,7 +15,7 @@ IMPLEMENTER_PROPOSE_TOOLS = ["create_branch", "create_or_update_file", "push_fil
 NEVER_LOADED = ["merge_pull_request", "update_pull_request", "update_pull_request_branch", "pull_request_review_write",
                 "add_comment_to_pending_review", "delete_file", "create_repository",
                 "delete_repository", "fork_repository", "create_pull_request_with_copilot"]
-# Tool names the github-mcp-server v1.14.0 README lists for the repos and pull_requests
+# Tool names the github-mcp-server v2.4.1 README lists for the repos and pull_requests
 # toolsets. A name outside this list fails the server at startup (README, "Tool
 # Configuration"), which would leave the agent silently without tools.
 KNOWN_SERVER_TOOLS = {
