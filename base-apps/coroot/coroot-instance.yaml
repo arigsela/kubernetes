@@ -61,7 +61,9 @@ spec:
     resources:
       requests:
         cpu: 100m
-        memory: 128Mi
+        # Raised 128Mi -> 192Mi with the limit (same 1:4 ratio): alert "Container near memory limit", 2026-12-06
+        memory: 192Mi
       limits:
         cpu: 500m
-        memory: 512Mi
+        # Raised 512Mi -> 768Mi: alert "Container near memory limit" (cluster-agent at 90%), 2026-12-06
+        memory: 768Mi
