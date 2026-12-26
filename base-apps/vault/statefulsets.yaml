@@ -152,13 +152,16 @@ spec:
           # kernel reclaims under the 512Mi limit, not heap.
           # updateStrategy is OnDelete: this takes effect at the next deliberate
           # `kubectl delete pod vault-0` (auto-unseals via KMS).
+          # 2026-12-26: alert "Container near memory limit" (vault/vault-0, 95% of the
+          # 512Mi limit, no OOMKilled) -> limit 512Mi -> 768Mi, request 256Mi -> 384Mi
+          # (same 1:2 ratio). Resize in place: docs/troubleshooting/in-place-resize.md.
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 384Mi
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 768Mi
           resizePolicy:
             - resourceName: cpu
               restartPolicy: NotRequired
