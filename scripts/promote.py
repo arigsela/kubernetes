@@ -35,7 +35,8 @@ class PolicyError(ValueError):
 
 
 # The classes that merge without a human, in evaluation order: policy section -> rule name.
-CLASS_SECTIONS = {"auto": "renovate-bump", "auto_docs": "docs-only"}
+CLASS_SECTIONS = {"auto": "renovate-bump", "auto_docs": "docs-only",
+                  "auto_digest": "digest-only", "auto_ci_tools": "ci-tools"}
 
 
 # ------------------------------------------------------------------ the policy
@@ -102,7 +103,7 @@ def load_policy(text: str) -> dict:
     for name in CLASS_SECTIONS:
         section = policy.get(name)
         if section is None and name != "auto":
-            continue                                  # the docs class is optional
+            continue                                  # every class but `auto` is optional
         if not isinstance(section, dict):
             raise PolicyError(f"{name} must be a section")
         for key in ("authors", "require_labels", "deny_prefixes"):
@@ -112,6 +113,8 @@ def load_policy(text: str) -> dict:
             raise PolicyError(f"{name}.max_changed_files must be a positive integer")
         if not any(".github/".startswith(d) for d in section["deny_prefixes"]):
             raise PolicyError(f"{name}.deny_prefixes must cover .github/ (the workflows and this policy)")
+        if name == "auto_ci_tools" and not (isinstance(section.get("allow_files"), list) and section["allow_files"]):
+            raise PolicyError(f"{name}.allow_files must be a non-empty list")
     policy.setdefault("owner", {})
     return policy
 # ------------------------------------------------------------------ the decision
@@ -121,7 +124,7 @@ class Decision:
     klass: str                       # "auto" or "owner"
     reasons: list[str] = field(default_factory=list)
     head_sha: str = ""
-    rule: str | None = None          # which class admitted an "auto" (renovate-bump / docs-only)
+    rule: str | None = None          # which class admitted an "auto" (a CLASS_SECTIONS value)
 
 
 def is_docs(name: str) -> bool:
@@ -166,7 +169,78 @@ def docs_only(files: list[dict]) -> list[str]:
     return [f"{f.get('filename')}: not docs" for f in files if not is_docs(f.get("filename") or "")]
 
 
-SHAPES = {"renovate-bump": skip_shaped, "docs-only": docs_only}
+def _changed_pairs(f: dict) -> tuple[list[tuple[str, str]], str | None]:
+    """The (removed, added) line pairs of one modified file, in order within each hunk, or why
+    they can't be paired. Every changed line must be visible: GitHub's `patch` has no `---`/`+++`
+    file header, so a line that looks like one is content, and `changes` exposes a cut-off patch."""
+    patch = f.get("patch")
+    if f.get("status") != "modified":
+        return [], f"file is {f.get('status') or 'of unknown status'}, not modified in place"
+    if not isinstance(patch, str):
+        return [], "no patch to inspect (binary or too large)"
+    pairs: list[tuple[str, str]] = []
+    seen = 0
+    for hunk in re.split(r"(?m)^@@ .*$", patch):
+        removed = [ln[1:] for ln in hunk.split("\n") if ln.startswith("-")]
+        added = [ln[1:] for ln in hunk.split("\n") if ln.startswith("+")]
+        if len(removed) != len(added):
+            return [], "lines were added or removed, not only replaced"
+        seen += len(removed) + len(added)
+        pairs += zip(removed, added)
+    if not pairs or seen != f.get("changes"):
+        return [], f"the patch shows {seen} changed lines of {f.get('changes')}"
+    return pairs, None
+
+
+# An `image:` line pinned by digest under a tag that names at least major.minor. A floating tag
+# (latest, v2) is refused: the same tag with a new digest can be a new version there.
+PINNED_IMAGE = re.compile(
+    r"""^(?P<head>\s*(?:-\s+)?image:\s+["']?[a-z0-9][a-z0-9./_-]*(?::[0-9]+/[a-z0-9./_-]+)?"""
+    r""":(?=[A-Za-z0-9_.-]*[0-9]+\.[0-9]+)[A-Za-z0-9_.-]+)@sha256:(?P<digest>[a-f0-9]{64})(?P<tail>["']?\s*(?:#.*)?)$""")
+
+
+def digest_only(files: list[dict]) -> list[str]:
+    """Reasons the diff is NOT a digest-only bump: every changed line an `image:` whose image, tag
+    and everything else stay, and only the sha256 moves (empty = it is)."""
+    reasons = []
+    for f in files:
+        pairs, why = _changed_pairs(f)
+        for old, new in pairs:
+            a, b = PINNED_IMAGE.match(old), PINNED_IMAGE.match(new)
+            if not a or not b or a["head"] != b["head"] or a["tail"] != b["tail"] or a["digest"] == b["digest"]:
+                why = f"not a digest-only change: {new.strip()[:100]!r}"
+                break
+        if why:
+            reasons.append(f"{f.get('filename')}: {why}")
+    return reasons
+
+
+TOOL_LINE = re.compile(r"^(?P<tool>[a-z][a-z0-9_-]*) (?P<minor>[0-9]+\.[0-9]+)\.(?P<patch>[0-9]+)$")
+
+
+def tool_patch_bump(files: list[dict]) -> list[str]:
+    """Reasons the diff is NOT a patch bump of tools in a .tool-versions file: `<tool> X.Y.Z` with
+    the same tool and X.Y, and a higher Z (empty = it is)."""
+    reasons = []
+    for f in files:
+        pairs, why = _changed_pairs(f)
+        for old, new in pairs:
+            a, b = TOOL_LINE.match(old), TOOL_LINE.match(new)
+            if not a or not b or (a["tool"], a["minor"]) != (b["tool"], b["minor"]) or int(b["patch"]) <= int(a["patch"]):
+                why = f"not a patch bump: {old.strip()[:60]!r} to {new.strip()[:60]!r}"
+                break
+        if why:
+            reasons.append(f"{f.get('filename')}: {why}")
+    return reasons
+
+
+SHAPES = {"renovate-bump": skip_shaped, "docs-only": docs_only,
+          "digest-only": digest_only, "ci-tools": tool_patch_bump}
+# The same, in words, for the comment left on a merged PR.
+SHAPE_TEXT = {"renovate-bump": "shaped like a docs-only or image-tag-bump change",
+              "docs-only": "every file documentation (`*.md` or `docs/`)",
+              "digest-only": "only the sha256 of `image:` pins changed, same image and tag",
+              "ci-tools": "only patch versions in the CI tool file changed"}
 
 
 # GitHub records itself as the committer of commits made through its API or web UI.
@@ -211,6 +285,8 @@ def _class_reasons(rule: str, section: dict, pr: dict, files: list[dict],
         hit = next((p for p in section["deny_prefixes"] if name.startswith(p)), None)
         if hit:
             reasons.append(f"{name} is under deny prefix {hit}")
+        if "allow_files" in section and name not in section["allow_files"]:
+            reasons.append(f"{name} is not in allow_files")
     reasons += SHAPES[rule](files)
     return reasons
 
@@ -363,14 +439,12 @@ def run(repo: str, number: int, token: str, *, dry_run: bool = False, transport=
     checks_line = ", ".join(sorted(str(r.get("name")) for r in runs)
                             + sorted(str(s.get("context")) for s in statuses))
     section = next(s for s, r in CLASS_SECTIONS.items() if r == decision.rule)
-    shape = ("every file documentation (`*.md` or `docs/`)" if decision.rule == "docs-only"
-             else "shaped like a docs-only or image-tag-bump change")
     upsert_comment(gh, number, (
         f"{COMMENT_MARKER}\n### promotion: auto ({decision.rule})\n"
         f"Merged by the promotion policy ({policy['auto']['merge_method']}, head `{head_sha[:12]}`), "
         f"policy read at `{base_ref}`.\n"
         f"**Why:** author in `{section}.authors`, label(s) {', '.join(policy[section]['require_labels'])} present, "
-        f"{len(files)} file(s) outside every deny prefix and {shape}, "
+        f"{len(files)} file(s) outside every deny prefix and {SHAPE_TEXT[decision.rule]}, "
         f"every check and status green.\n"
         f"<details><summary>Checks and statuses</summary>\n\n{checks_line}\n</details>\n"
         f"<sub>scripts/promote.py · .github/promotion-policy.yaml</sub>"))

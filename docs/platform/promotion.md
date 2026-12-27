@@ -3,10 +3,10 @@
 What merges without a human, and why that list is short. Spec:
 `docs/superpowers/specs/2026-10-12-signal-dispatch-and-promotion-design.md`.
 
-## The two automatic classes
+## The four automatic classes
 A pull request merges by itself when it is open, not a draft, from this repository, GitHub
 reports it mergeable, every check run on the head commit completed green or skipped with none
-pending, every commit status is `success`, and **one** of the two classes below admits it
+pending, every commit status is `success`, and **one** of the four classes below admits it
 (`scripts/promote.py`, policy `.github/promotion-policy.yaml`, read at the base ref `main`).
 Each run logs the class that admitted the PR as `rule`, or the reasons each class refused it.
 
@@ -29,6 +29,31 @@ Each run logs the class that admitted the PR as `rule`, or the reasons each clas
 - at most 10 changed files, none under a deny prefix: `.github/`, `.claude/`, `CLAUDE.md`,
   `AGENTS.md`, `templates/`. The instruction files and the contracts are documentation that
   steers what the agent does next, so a human reads every change to them.
+
+### `digest-only` (policy section `auto_digest`, added 2026-12-27)
+A re-pushed tag, such as `python:3.14-slim` after OS fixes.
+- opened by the Renovate app and labelled `renovate`; triage's label doesn't matter, because the
+  diff alone decides;
+- every changed line is an `image:` pin where only the `sha256` moved. Image, tag, quotes,
+  indentation and comments stay the same. The tag must name at least major.minor: under
+  `latest` or `v2` a new digest can be a new version, so those wait for the owner;
+- at most 12 changed files. `base-apps/kagent` and `base-apps/dispatcher` are allowed here; the
+  other `renovate-bump` deny prefixes still apply, plus `base-apps/kagent/harnesses`, whose
+  runtime image moves only with the kagent chart.
+
+Nothing runs the new image on a node before the merge. Green CI and Renovate's 3-day age (where
+the registry publishes a date) are the only checks, so a bad rebuild shows up as a failed rollout.
+Undo it with a Git revert.
+
+### `ci-tools` (policy section `auto_ci_tools`, added 2026-12-27)
+- opened by the Renovate app and labelled `renovate`;
+- changes only `ci/.tool-versions`, and only patch versions, upwards (`terraform 1.17.3` to
+  `1.17.4`). Minor and major versions wait for the owner.
+
+CI's Go and Terraform versions live in that file, not in the workflows, so `.github/` stays
+denied and the app needs no `workflows` permission (GitHub refuses a workflow change from an app
+without it). `composition-validate` uses the Go version on every PR, and `terraform-validate` runs
+when the file changes, so a bump is tested on its own PR.
 
 The policy read at the PR's base **ref** (`main`) must parse, and every class must deny
 `.github/` or the loader refuses the file. A PR cannot loosen its own promotion, and a
@@ -73,7 +98,8 @@ key or installation is ever removed, every run fails at the token step and nothi
 which is the safe direction.
 
 ## Widening it later
-Candidates, each its own policy PR: `review:skim` Renovate PRs for non-stateful apps after
-a month of clean `auto` merges. The owner's docs-only class was widened on 2026-10-13 by the
+Candidates, each its own policy PR: patch bumps of image tags beyond `renovate-bump`'s two files.
+Deliberately left with the owner: Helm charts (one line can change many resources), Crossplane
+compositions, and GitHub Actions, some of which handle App private keys. The owner's docs-only class was widened on 2026-10-13 by the
 owner's decision, ahead of the coding agent having its own identity (path 3); when it does,
 move that class from the owner's login to the agent's.

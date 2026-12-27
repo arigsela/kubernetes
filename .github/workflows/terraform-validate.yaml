@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "terraform/**"
+      - "ci/.tool-versions"   # a Terraform bump runs these checks on its own PR
   push:
     branches: [main]
     paths:
       - "terraform/**"
+      - "ci/.tool-versions"   # a Terraform bump runs these checks on its own PR
 
 jobs:
   terraform-fmt:
@@ -17,9 +19,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Read the Terraform version
+        id: tools
+        run: |
+          version=$(awk '$1 == "terraform" { print $2 }' ci/.tool-versions)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
-          terraform_version: "v1.17.3"
+          terraform_version: ${{ steps.tools.outputs.terraform }}
 
       - name: Check formatting
         run: terraform fmt -check -recursive terraform/
@@ -30,9 +39,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Read the Terraform version
+        id: tools
+        run: |
+          version=$(awk '$1 == "terraform" { print $2 }' ci/.tool-versions)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
-          terraform_version: "v1.17.3"
+          terraform_version: ${{ steps.tools.outputs.terraform }}
 
       - name: Init (no backend)
         working-directory: terraform/roots/asela-cluster

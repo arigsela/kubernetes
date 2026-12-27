@@ -1,5 +1,5 @@
 ---
-# Promotion (ADP path 5): merge the one class of PR the policy says needs no human.
+# Promotion (ADP path 5): merge the classes of PR the policy says need no human.
 # Runs AFTER validate or pr-triage completes on a PR, on `workflow_run` ONLY, so the version of
 # this file on main is what runs, never the PR's. The decision and the merge are
 # scripts/promote.py under .github/promotion-policy.yaml read at the PR's base commit.
