@@ -2,7 +2,8 @@
 // Why it exists: docs/plans/cve-remediation-automation-implementation-plan.md (Phase 2).
 //
 // Runs weekly from .github/workflows/renovate.yaml with the arigsela-renovate
-// GitHub App's token. It only opens PRs; the owner merges (no automerge).
+// GitHub App's token. It only opens PRs (no automerge); promotion or the owner
+// merges them (docs/platform/promotion.md).
 // Cadence lives in that workflow's cron, not in a `schedule` here, so a manual
 // dispatch acts immediately.
 {
@@ -20,7 +21,11 @@
 
   // Only what this repo pins. Terraform providers, Ansible collections and the
   // test/CI Python pins stay manual for now.
-  enabledManagers: ['kubernetes', 'argocd', 'github-actions', 'crossplane', 'custom.regex'],
+  enabledManagers: ['kubernetes', 'argocd', 'github-actions', 'crossplane', 'asdf', 'custom.regex'],
+  asdf: {
+    // golang and terraform for CI. A patch bump merges by promotion (rule ci-tools).
+    managerFilePatterns: ['/^ci/\\.tool-versions$/'],
+  },
   kubernetes: {
     managerFilePatterns: ['/^base-apps/.+\\.ya?ml$/'],
   },

@@ -1,0 +1,6 @@
+# Tool versions CI installs, read by .github/workflows/validate.yaml (golang) and
+# terraform-validate.yaml (terraform). They live here, not in the workflows, so that promotion can
+# merge a patch bump (rule ci-tools, docs/platform/promotion.md) while .github/ stays denied.
+# golang: crossplane v2.2.1's go.mod needs >= 1.25.9.
+golang 1.27.5
+terraform 1.17.3

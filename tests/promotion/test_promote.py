@@ -439,3 +439,168 @@ def test_run_fetches_the_commits_and_refuses_a_foreign_one():
     assert pm.run("arigsela/kubernetes", 760, "tok", transport=fake) == 0
     assert any("/pulls/760/commits?per_page=100" in c[1] for c in fake.calls)
     assert not [c for c in fake.calls if c[0] == "PUT"], "must not merge"
+
+
+# ------------------------------------------------- the digest-only class (2026-12-27)
+
+OLD, NEW = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+
+
+def changed(name, removed, added, **over):
+    """One modified file whose patch swaps `removed` lines for `added` ones, as GitHub returns it."""
+    patch = "\n".join(["@@ -10,3 +10,3 @@", "       containers:"] + [f"-{x}" for x in removed] + [f"+{x}" for x in added])
+    return {"filename": name, "status": "modified", "changes": len(removed) + len(added), "patch": patch, **over}
+
+
+def digest_bump(name, image="python:3.14-slim", **over):
+    line = "          image: {}@{}"
+    return changed(name, [line.format(image, OLD)], [line.format(image, NEW)], **over)
+
+
+def triaged(label="review:skim", **over):
+    return pr(labels=[{"name": "renovate"}, {"name": label}], **over)
+
+
+@pytest.mark.parametrize("label", ["review:skip", "review:skim", "review:read"])
+def test_digest_bump_is_auto_whatever_triage_said(label):
+    d = decide(triaged(label), [digest_bump(f"base-apps/app{i}/deployment.yaml") for i in range(9)],
+               checks("success"), policy())
+    assert d.klass == "auto" and d.rule == "digest-only", d.reasons
+
+
+@pytest.mark.parametrize("name", ["base-apps/kagent/bug-investigator-trigger.yaml", "base-apps/dispatcher/deployment.yaml"])
+def test_digest_class_covers_kagent_and_the_dispatcher(name):
+    assert decide(triaged(), [digest_bump(name)], checks("success"), policy()).klass == "auto"
+
+
+@pytest.mark.parametrize("name", [
+    "base-apps/kagent/harnesses/k8s.yaml", "base-apps/vault/statefulsets.yaml", "base-apps/postgresql/cluster.yaml",
+    "base-apps/n8n/deployments.yaml", "base-apps/istio-ingress/x.yaml", "base-apps/dex/deployment.yaml",
+    "base-apps/crossplane-compositions/composition-tenant.yaml", "base-apps/admission-policies/x.yaml",
+    "base-apps/substrate/x.yaml", "base-apps/cluster-rbac/x.yaml", ".github/workflows/validate.yaml",
+    "terraform/x.yaml", "ansible/x.yaml", "appsets/managed-apps/x.yaml"])
+def test_digest_class_keeps_the_other_deny_prefixes(name):
+    d = decide(triaged(), [digest_bump(name)], checks("success"), policy())
+    assert d.klass == "owner" and any(r.startswith("digest-only:") and "deny" in r for r in d.reasons), d.reasons
+
+
+A = f"  image: python:3.14-slim@{OLD}"
+B = f"  image: python:3.14-slim@{NEW}"
+
+
+@pytest.mark.parametrize("removed, added", [
+    ([A], [f"  image: python:3.15-slim@{NEW}"]),                       # the tag moved
+    ([A], [f"  image: evil/python:3.14-slim@{NEW}"]),                  # the image moved
+    ([A], ["  image: python:3.14-slim"]),                              # the pin was dropped
+    (["  image: python:3.14-slim"], [B]),                              # a first pin
+    ([A], [A]),                                                        # nothing changed
+    ([A], [B, "  command: [sh]"]),                                     # an extra line
+    ([A], [B, B]),                                                     # an extra pin
+    ([A], ["    " + B]),                                               # re-indented
+    ([A], [B + "  # note"]),                                           # a comment rode along
+    ([f"  image: x/y:latest@{OLD}"], [f"  image: x/y:latest@{NEW}"]),  # a floating tag hides a version bump
+    ([f"  image: x/y:v2@{OLD}"], [f"  image: x/y:v2@{NEW}"]),
+    ([f"  image: x/y@{OLD}"], [f"  image: x/y@{NEW}"]),                # no tag at all
+    (["  replicas: 1"], ["  replicas: 2"]),
+    ([A, "---"], [B]),                                                 # `----` in the patch, a removed separator
+])
+def test_digest_class_refuses_anything_but_a_same_tag_digest_swap(removed, added):
+    d = decide(triaged(), [changed("base-apps/donetick/deployment.yaml", removed, added)], checks("success"), policy())
+    assert d.klass == "owner" and any(r.startswith("digest-only:") for r in d.reasons), d.reasons
+
+
+@pytest.mark.parametrize("over", [{"patch": None}, {"status": "renamed"}, {"status": "added"}, {"changes": 40}])
+def test_digest_class_refuses_a_file_it_cannot_fully_see(over):
+    d = decide(triaged(), [digest_bump("base-apps/donetick/deployment.yaml", **over)], checks("success"), policy())
+    assert d.klass == "owner", d.reasons
+
+
+def test_digest_class_pairs_lines_per_hunk_and_keeps_quotes_lists_and_comments():
+    fmt = '      - image: "ghcr.io/x/app:1.2.3@{}"  # keep'
+    two = changed("base-apps/taskboard/deployment.yaml", [fmt.format(OLD)], [fmt.format(NEW)])
+    two["patch"] += "\n@@ -90,1 +90,1 @@\n-" + A + "\n+" + B
+    two["changes"] = 4
+    assert decide(triaged(), [two], checks("success"), policy()).klass == "auto"
+
+
+def test_digest_class_limits_files_authors_and_checks():
+    many = [digest_bump(f"base-apps/a{i}/d.yaml") for i in range(13)]
+    assert decide(triaged(), many, checks("success"), policy()).klass == "owner"
+    one = [digest_bump("base-apps/donetick/deployment.yaml")]
+    assert decide(triaged(user={"login": "arigsela"}), one, checks("success"), policy()).klass == "owner"
+    assert decide(triaged(), one, checks("success", pending=1), policy()).klass == "owner"
+    assert decide(triaged(draft=True), one, checks("success"), policy()).klass == "owner"
+
+
+# ------------------------------------------------- the ci-tools class (2026-12-27)
+
+TOOLS = "ci/.tool-versions"
+
+
+def test_ci_tool_patch_bump_is_auto():
+    d = decide(triaged("review:read"), [changed(TOOLS, ["terraform 1.17.3"], ["terraform 1.17.4"])], checks("success"), policy())
+    assert d.klass == "auto" and d.rule == "ci-tools", d.reasons
+    both = changed(TOOLS, ["golang 1.27.5", "terraform 1.17.9"], ["golang 1.27.6", "terraform 1.17.10"])
+    assert decide(triaged(), [both], checks("success"), policy()).klass == "auto"
+
+
+@pytest.mark.parametrize("removed, added", [
+    (["golang 1.27.5"], ["golang 1.28.0"]),          # minor
+    (["golang 1.27.5"], ["golang 2.27.6"]),          # major
+    (["golang 1.27.5"], ["golang 1.27.4"]),          # backwards
+    (["golang 1.27.5"], ["golang 1.27.6-rc1"]),
+    (["golang 1.27.5"], ["golang latest"]),
+    (["golang 1.27.5"], ["terraform 1.27.6"]),       # another tool
+    (["golang 1.27.5"], []),
+    ([], ["nodejs 24.0.1"]),
+    (["golang 1.27.5"], ["golang 1.27.6 1.26.0"]),
+])
+def test_ci_tools_refuses_anything_but_a_patch_bump(removed, added):
+    d = decide(triaged(), [changed(TOOLS, removed, added)], checks("success"), policy())
+    assert d.klass == "owner" and any(r.startswith("ci-tools:") for r in d.reasons), d.reasons
+
+
+def test_ci_tools_touches_only_its_own_file():
+    bump = (["golang 1.27.5"], ["golang 1.27.6"])
+    for name in ("ci/other", ".tool-versions", ".github/workflows/validate.yaml"):
+        d = decide(triaged(), [changed(name, *bump)], checks("success"), policy())
+        assert d.klass == "owner" and any("not in allow_files" in r for r in d.reasons), d.reasons
+    d = decide(triaged(), [changed(TOOLS, *bump), digest_bump("base-apps/donetick/deployment.yaml")],
+               checks("success"), policy())
+    assert d.klass == "owner", "classes do not combine"
+
+
+def test_load_policy_requires_the_ci_tools_class_to_name_its_files():
+    text = policy_text() + "auto_ci_tools:\n  authors: [b]\n  require_labels: [x]\n  deny_prefixes: [.github/]\n  max_changed_files: 1\n"
+    with pytest.raises(pm.PolicyError, match="allow_files"):
+        pm.load_policy(text)
+
+
+def test_every_class_in_the_script_is_in_the_repo_policy_and_has_a_shape():
+    assert set(pm.CLASS_SECTIONS) <= set(policy())
+    assert set(pm.CLASS_SECTIONS.values()) == set(pm.SHAPES)
+
+
+@pytest.mark.parametrize("files_list, rule", [
+    ([digest_bump("base-apps/kagent/x.yaml")], "digest-only"),
+    ([changed(TOOLS, ["golang 1.27.5"], ["golang 1.27.6"])], "ci-tools")])
+def test_run_merges_the_new_classes_and_names_them(files_list, rule):
+    fake = FakeGitHub(answers_for(triaged(), files_list, checks("success")))
+    assert pm.run("arigsela/kubernetes", 760, "tok", transport=fake) == 0
+    assert any(c[0] == "PUT" for c in fake.calls)
+    assert f"promotion: auto ({rule})" in next(c for c in fake.calls if c[0] == "POST")[2]["body"]
+
+
+def test_ci_reads_its_tool_versions_from_the_file_the_class_merges():
+    """A version hard-coded in a workflow again would leave the file, and its automatic bumps, a no-op;
+    and a Terraform bump must run the Terraform checks on its own PR."""
+    lines = (REPO / TOOLS).read_text().splitlines()
+    tools = dict(ln.split() for ln in lines if ln.strip() and not ln.startswith("#"))
+    assert set(tools) == {"golang", "terraform"}
+    assert policy()["auto_ci_tools"]["allow_files"] == [TOOLS]
+    validate, tf = ((WORKFLOWS / f).read_text() for f in ("validate.yaml", "terraform-validate.yaml"))
+    assert f"go-version-file: {TOOLS}" in validate and "go-version:" not in validate
+    assert "terraform_version: ${{ steps.tools.outputs.terraform }}" in tf and 'terraform_version: "' not in tf
+    on = yaml.safe_load(tf)[True]
+    assert TOOLS in on["pull_request"]["paths"] and TOOLS in on["push"]["paths"]
+    assert "'asdf'" in (REPO / "renovate.json5").read_text()
