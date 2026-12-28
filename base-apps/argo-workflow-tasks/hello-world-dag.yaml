@@ -52,7 +52,7 @@ spec:
         parameters:
           - name: input
       script:
-        image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
         command: [sh]
         source: |
           echo "{{inputs.parameters.input}} @ $(date -u +%FT%TZ)"
@@ -62,7 +62,7 @@ spec:
         parameters:
           - name: text
       script:
-        image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
         command: [sh]
         source: |
           echo "{{inputs.parameters.text}}" | tr '[:lower:]' '[:upper:]'
@@ -72,7 +72,7 @@ spec:
         parameters:
           - name: text
       script:
-        image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
         command: [sh]
         source: |
           echo "{{inputs.parameters.text}}" | tr '[:upper:]' '[:lower:]'
@@ -83,7 +83,7 @@ spec:
           - name: upper
           - name: lower
       script:
-        image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
         command: [sh]
         source: |
           echo "UPPER: {{inputs.parameters.upper}}"
