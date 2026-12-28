@@ -32,7 +32,7 @@ import model_budgets as mb  # noqa: E402
 IMAGE = ("852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.8.1"
          "@sha256:24a1a47a69f4098aaa782432a49cdbd58a79f28d649b9525e4568b4978ee673e")
 NET = "mgproof"
-ALPINE = "alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+ALPINE = "alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 VOLUME = "mgproof-files"
 PROVIDER_KEY = "sk-proof-provider-not-a-real-key"
 DB_PASSWORD = "proof-db-password-0123456789abcdef"
