@@ -1,6 +1,6 @@
 # How our knowledge base is structured
 
-The repo's knowledge base follows the [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) (OKF v0.2): the bundle root, the directory indexes and every per-app `docs.md`/`runbook.md` are OKF documents — markdown with YAML frontmatter, committed in git, living right beside the manifests they describe. Not every markdown file is one: most of `docs/` (plans, specs, troubleshooting notes) is plain markdown without frontmatter, listed from `docs/index.md`. The whole thing is **four layers**: the top is navigation, the bottom is the source of truth.
+The repo's knowledge base follows the [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) (OKF v0.3): the bundle root, the directory indexes and every per-app `docs.md`/`runbook.md` are OKF documents — markdown with YAML frontmatter, committed in git, living right beside the manifests they describe. Not every markdown file is one: most of `docs/` (plans, specs, troubleshooting notes) is plain markdown without frontmatter, listed from `docs/index.md`. The whole thing is **four layers**: the top is navigation, the bottom is the source of truth.
 
 ![OKF bundle graph: index.md links to the directory indexes, which link to per-app concept documents, which resolve to the authoritative source manifests.](assets/okf-structure-graph.png)
 
@@ -26,8 +26,8 @@ A person or agent traverses top-down, resolving one layer to the next until it r
 > ```bash
 > python3 scripts/gen-okf.py --export <dir>
 > ```
-> The export is strictly OKF v0.2-conformant. It rewrites every `index.md` as a §8 listing (the prose moves to an `overview.md`)
-> and adds the trust and lifecycle fields: `generated` from `git log`, `verified` and `stale_after` from `last_reviewed`,
+> The export is strictly OKF v0.3-conformant. It rewrites every `index.md` as a §8 listing (the prose moves to an `overview.md`)
+> and adds the trust and lifecycle fields: `generated` from git history, `verified` and `stale_after` from `last_reviewed`,
 > and `sources` as `{id, resource, last_modified}` entries. See the trust table in
 > [`templates/agent-docs/README.md`](../templates/agent-docs/README.md).
 
@@ -35,6 +35,7 @@ A person or agent traverses top-down, resolving one layer to the next until it r
 
 - **The index is generated.** Never hand-edit `base-apps/index.md`. Change a doc's `description:` and re-run `python3 scripts/gen-okf.py --repo-root .` (on a same-repo PR touching `base-apps/**`, `.github/workflows/okf-autosync.yaml` does this and pushes the result).
 - **CI gates the drift.** `gen-okf.py --check` runs in `.github/workflows/validate.yaml` and fails the PR if the index is out of sync with doc frontmatter.
+- **An edit outdates a review.** CI lists every doc whose text changed after its `last_reviewed`, and annotates the ones a PR touches. It never fails the PR.
 - **Sources are authoritative.** Layers 1–3 are navigation. If a summary and its `sources:` disagree, the source wins.
 - **Docs live beside code.** Every `docs.md` sits in the app directory it describes, so it moves and reviews with the manifests.
 

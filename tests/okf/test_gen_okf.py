@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import re
 import subprocess
 from datetime import date, datetime, timedelta
@@ -48,7 +49,7 @@ def _make_repo(tmp_path: Path) -> Path:
     _write(root / "base-apps" / "plain" / "deployment.yaml", "kind: Deployment\n")
     _write(root / "scripts" / "okf-stubs.yaml",
            'plain:\n  description: "An undocumented stub."\n  namespace: plain-ns\n')
-    _write(root / "index.md", '---\nokf_version: "0.2"\ntype: "Bundle"\n---\nroot\n')
+    _write(root / "index.md", '---\nokf_version: "0.3"\ntype: "Bundle"\n---\nroot\n')
     return root
 
 
@@ -123,7 +124,7 @@ def test_render_index_rejects_doc_without_frontmatter(tmp_path):
         gen_okf.render_index(root)
 
 
-# --- OKF v0.2 export ---------------------------------------------------------
+# --- OKF v0.3 export ---------------------------------------------------------
 
 AGENT_TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
@@ -132,10 +133,14 @@ def _git(root: Path, *args: str):
     subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
 
-def _commit(root: Path, message: str, *, author="Ari Sela <arigsela@example.com>"):
+def _commit(root: Path, message: str, *, author="Ari Sela <arigsela@example.com>",
+            at="2026-07-08T15:00:00+00:00"):
+    # A fixed committer date: `generated` and `verified` are derived from it.
     _git(root, "add", "-A")
-    _git(root, "-c", "user.name=x", "-c", "user.email=x@example.com",
-         "commit", "-q", f"--author={author}", "-m", message)
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com",
+                    "commit", "-q", f"--author={author}", "-m", message],
+                   cwd=root, check=True, capture_output=True,
+                   env={**os.environ, "GIT_COMMITTER_DATE": at, "GIT_AUTHOR_DATE": at})
 
 
 def _git_repo(tmp_path: Path, message: str) -> Path:
@@ -151,12 +156,25 @@ def _frontmatter(path: Path) -> dict:
 
 
 def _has_offset(value) -> bool:
-    """OKF v0.2 §5: an ISO 8601 datetime with an explicit offset. git writes UTC
+    """OKF §5: a datetime with an explicit offset. git writes UTC
     as `Z` and other zones as `-04:00`, so accept both rather than one shape."""
     try:
         return datetime.fromisoformat(str(value)).tzinfo is not None
     except ValueError:
         return False
+
+
+def _is_current(fm: dict) -> bool:
+    """OKF v0.3 §5.3: a verification counts only if not older than the content."""
+    return datetime.fromisoformat(fm["verified"]["at"]) >= datetime.fromisoformat(fm["generated"]["at"])
+
+
+def _edit(root: Path, old: str, new: str, *, at: str):
+    docs = root / "base-apps" / "demo" / "docs.md"
+    text = docs.read_text()
+    assert old in text
+    docs.write_text(text.replace(old, new))
+    _commit(root, "docs: edit demo\n", at=at)
 
 
 def _export(root: Path, tmp_path: Path) -> Path:
@@ -170,7 +188,9 @@ def test_export_records_agent_writer_and_verifier(tmp_path):
     fm = _frontmatter(_export(root, tmp_path) / "base-apps" / "demo" / "docs.md")
     assert "timestamp" not in fm
     assert fm["generated"]["by"] == "claude-code/claude-opus-5.5"
-    assert fm["verified"] == {"by": "claude-code/claude-opus-5.5", "at": "2026-07-08T00:00:00Z"}
+    assert fm["verified"]["by"] == "claude-code/claude-opus-5.5"
+    # Reviewed in the commit that wrote it, so not older than the text (§5.3).
+    assert _is_current(fm)
 
 
 def test_export_records_human_writer_without_agent_trailer(tmp_path):
@@ -184,10 +204,14 @@ def test_export_reviewed_by_trailer_marks_human_verification(tmp_path):
     root = _git_repo(tmp_path, "docs: demo\n")
     docs = root / "base-apps" / "demo" / "docs.md"
     docs.write_text(docs.read_text().replace("last_reviewed: 2026-07-08", "last_reviewed: 2026-09-01"))
-    _commit(root, f"docs: review demo\n\n{AGENT_TRAILER}\nReviewed-by: Ari Sela <arigsela@example.com>\n")
+    _commit(root, f"docs: review demo\n\n{AGENT_TRAILER}\nReviewed-by: Ari Sela <arigsela@example.com>\n",
+            at="2026-09-01T15:00:00+00:00")
     fm = _frontmatter(_export(root, tmp_path) / "base-apps" / "demo" / "docs.md")
-    assert fm["generated"]["by"] == "claude-code/claude-opus-5.5"
-    assert fm["verified"] == {"by": "human:arigsela", "at": "2026-09-01T00:00:00Z"}
+    # Bumping last_reviewed is a review, not a change to the text.
+    assert fm["generated"]["by"] == "human:arigsela"
+    assert fm["generated"]["at"].startswith("2026-07-08")
+    assert fm["verified"]["by"] == "human:arigsela"
+    assert fm["verified"]["at"].startswith("2026-09-01T15:00:00")
 
 
 def test_export_verifier_comes_from_the_commit_that_bumped_last_reviewed(tmp_path):
@@ -219,7 +243,7 @@ def test_export_sources_become_okf_mappings(tmp_path):
     fm = _frontmatter(_export(root, tmp_path) / "base-apps" / "demo" / "docs.md")
     local, upstream = fm["sources"]
     assert local["id"] == "base-apps-demo-deployments-yaml"
-    assert local["resource"] == "base-apps/demo/deployments.yaml"  # no origin remote
+    assert local["resource"] == "/base-apps/demo/deployments.yaml"  # no origin remote
     assert _has_offset(local["last_modified"])
     assert upstream == {"id": "upstream", "resource": "https://example.com/docs",
                         "title": "Upstream docs"}
@@ -252,8 +276,8 @@ def test_export_moves_hand_written_index_to_overview(tmp_path):
     assert "* [Terraform](overview.md) - The Terraform tree." in (dest / "terraform" / "index.md").read_text()
 
 
-def test_export_is_okf_v02_conformant(tmp_path):
-    """Every exported file meets OKF v0.2 §8 (index) or §4/§11 (concept)."""
+def test_export_is_okf_v03_conformant(tmp_path):
+    """Every exported file meets OKF v0.3 §8 (index) or §4/§11 (concept)."""
     root = _git_repo(tmp_path, "docs: demo\n")
     _write(root / "terraform" / "index.md",
            '---\ntype: "Directory Index"\ntitle: "Terraform"\ndescription: "Tf."\n---\nbody\n')
@@ -265,7 +289,7 @@ def test_export_is_okf_v02_conformant(tmp_path):
         text = path.read_text()
         if path.name == "index.md":
             if path.parent == dest:
-                assert _frontmatter(path) == {"okf_version": gen_okf.OKF_VERSION}
+                assert _frontmatter(path) == {"okf_version": "0.3"}
             else:
                 assert not text.startswith("---"), f"{path}: index.md must carry no frontmatter"
             assert re.search(r"^\* \[.+\]\(.+\) - .+$", text, re.M), f"{path}: not a §8 listing"
@@ -288,3 +312,73 @@ def test_export_base_apps_index_lists_guides_and_runbooks(tmp_path):
     assert "* [Demo](demo/docs.md) - A demo app." in index
     assert "(demo/runbook.md)" in index
     assert "plain" not in index  # stubs have no concept document to list
+
+
+# --- What counts as a change, and whether a review covers it (doc_history.py) --
+
+def _demo_fm(root: Path, tmp_path: Path) -> dict:
+    return _frontmatter(_export(root, tmp_path) / "base-apps" / "demo" / "docs.md")
+
+
+def test_text_edit_after_review_lapses_it(tmp_path):
+    root = _git_repo(tmp_path, "docs: demo\n")
+    _edit(root, "body", "new body", at="2026-08-01T10:00:00+00:00")
+    fm = _demo_fm(root, tmp_path)
+    assert fm["generated"]["at"].startswith("2026-08-01")
+    assert not _is_current(fm)
+
+
+@pytest.mark.parametrize("before, after", [
+    ("tags: [x]", "tags: [x, y]"),
+    ("body", "body\n\n"),
+    ("[link](a.md)", "[link](b.md)"),
+])
+def test_metadata_whitespace_and_link_repairs_keep_the_review(tmp_path, before, after):
+    root = _make_repo(tmp_path)
+    docs = root / "base-apps" / "demo" / "docs.md"
+    docs.write_text(docs.read_text() + "[link](a.md)\n")
+    _git(root, "init", "-q")
+    _commit(root, "docs: demo\n")
+    _edit(root, before, after, at="2026-08-01T10:00:00+00:00")
+    fm = _demo_fm(root, tmp_path)
+    assert fm["generated"]["at"].startswith("2026-07-08")
+    assert _is_current(fm)
+
+
+def test_edit_in_the_same_second_as_the_review_still_lapses_it(tmp_path):
+    # A rebase merge gives every commit of a PR one committer time, so order decides.
+    root = _git_repo(tmp_path, "docs: demo\n")
+    _edit(root, "body", "new body", at="2026-07-08T15:00:00+00:00")
+    assert not _is_current(_demo_fm(root, tmp_path))
+
+
+def test_review_merged_the_next_day_is_current(tmp_path):
+    root = _make_repo(tmp_path)
+    _git(root, "init", "-q")
+    _commit(root, "docs: demo\n", at="2026-07-09T09:00:00+00:00")  # last_reviewed 07-08
+    assert _is_current(_demo_fm(root, tmp_path))
+
+
+def test_backdated_review_is_not_current(tmp_path):
+    root = _make_repo(tmp_path)
+    _git(root, "init", "-q")
+    _commit(root, "docs: demo\n", at="2026-10-01T09:00:00+00:00")  # last_reviewed 07-08
+    fm = _demo_fm(root, tmp_path)
+    assert fm["verified"]["at"] == "2026-07-08T00:00:00Z"
+    assert not _is_current(fm)
+
+
+def test_future_review_date_does_not_cover_a_later_edit(tmp_path):
+    root = _git_repo(tmp_path, "docs: demo\n")
+    _edit(root, "last_reviewed: 2026-07-08", "last_reviewed: 2027-01-01", at="2026-07-10T09:00:00+00:00")
+    _edit(root, "body", "new body", at="2026-07-20T09:00:00+00:00")
+    assert not _is_current(_demo_fm(root, tmp_path))
+
+
+def test_export_copies_bundle_metadata(tmp_path):
+    root = _make_repo(tmp_path)
+    _write(root / "index.md", '---\nokf_version: "0.3"\ntype: "Bundle"\ntitle: "Demo platform"\n'
+                              'description: "Everything."\nlicense: Apache-2.0\n---\nroot\n')
+    assert _frontmatter(_export(root, tmp_path) / "index.md") == {
+        "okf_version": "0.3", "title": "Demo platform", "description": "Everything.",
+        "license": "Apache-2.0"}

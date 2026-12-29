@@ -1,3 +1,5 @@
+import os
+import subprocess
 from datetime import date
 from pathlib import Path
 
@@ -228,7 +230,7 @@ def test_directory_exclude_ok_when_no_catalog(tmp_path):
     assert validate_agent_docs.check_app_directory_exclude(root, "demo") == []
 
 
-# --- OKF v0.2: lifecycle values, mapping-form sources, per-claim footnotes ---
+# --- OKF: lifecycle values, mapping-form sources, per-claim footnotes ---
 
 def test_validate_frontmatter_accepts_okf_status_values():
     fm = validate_agent_docs.parse_frontmatter(GOOD_FM)
@@ -313,3 +315,50 @@ def test_check_app_contract_accepts_url_source(tmp_path):
 def test_validate_footnotes_ignores_inline_code():
     fm = {"sources": ["base-apps/demo/deployments.yaml"]}
     assert validate_agent_docs.validate_footnotes(fm, "Cite with `[^id]`.\n") == []
+
+
+# --- Edited since last review (OKF v0.3 §5.3) ---------------------------------
+
+def _git(root: Path, *args: str, at: str = "2026-07-08T15:00:00+00:00"):
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *args],
+                   cwd=root, check=True, capture_output=True,
+                   env={**os.environ, "GIT_COMMITTER_DATE": at, "GIT_AUTHOR_DATE": at})
+
+
+def _reviewed_repo_then_edit(tmp_path: Path) -> Path:
+    """Both docs reviewed in the first commit; docs.md edited on branch `pr`."""
+    root = _make_repo(tmp_path)
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "docs: demo")
+    _git(root, "checkout", "-q", "-b", "pr")
+    docs = root / "base-apps" / "demo" / "docs.md"
+    docs.write_text(docs.read_text().replace("body", "new body"))
+    _git(root, "commit", "-qam", "docs: edit", at="2026-08-01T10:00:00+00:00")
+    return root
+
+
+def test_edited_since_review_lists_only_the_edited_doc(tmp_path):
+    root = _reviewed_repo_then_edit(tmp_path)
+    lapsed = validate_agent_docs.check_edited_since_review(root, ["demo"])
+    assert lapsed == [("base-apps/demo/docs.md", "text changed 2026-08-01, last_reviewed 2026-07-08")]
+
+
+def test_edited_since_review_never_fails_and_annotates_the_pr(tmp_path, capsys):
+    root = _reviewed_repo_then_edit(tmp_path)
+    argv = ["--repo-root", str(root), "--today", "2026-08-01", "--staleness-fails"]
+    assert validate_agent_docs.main(argv) == 0
+    assert "::warning" not in capsys.readouterr().out
+    assert validate_agent_docs.main([*argv, "--changed-since", "main"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("::warning file=base-apps/demo/docs.md") == 1
+    assert "runbook.md" not in out
+
+
+def test_edited_since_review_is_skipped_in_a_shallow_clone(tmp_path, capsys):
+    root = _reviewed_repo_then_edit(tmp_path / "full")
+    clone = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth=1", root.as_uri(), str(clone)],
+                   check=True, capture_output=True)
+    assert validate_agent_docs.main(["--repo-root", str(clone), "--today", "2026-08-01"]) == 0
+    assert "shallow clone" in capsys.readouterr().out

@@ -12,25 +12,33 @@ Every in-scope `base-apps/<app>/` directory carries three hand-written files:
 
 ## OKF conformance
 
-These docs are [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) (OKF v0.2) concept documents: markdown + YAML frontmatter, in git, beside the thing they describe. Any OKF-speaking tool or agent can read this repo's knowledge without a bespoke parser. The repo root `index.md` is the bundle root (it carries `okf_version`, checked by `gen-okf.py --check`). The OKF spec moved out of `knowledge-catalog/okf/` (now a frozen copy) into its own repository in August 2026.
+These docs are [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) (OKF v0.3) concept documents: markdown + YAML frontmatter, in git, beside the thing they describe. Any OKF-speaking tool or agent can read this repo's knowledge without a bespoke parser. The repo root `index.md` is the bundle root (it carries `okf_version`, checked by `gen-okf.py --check`). The spec lives in the `open-knowledge-format` organization; the copies under `GoogleCloudPlatform` stop at v0.2 and are deprecated.
 
-Scope note: it is the *knowledge documents* that follow OKF, not the repository as a whole. `README.md`, `CLAUDE.md`, and the specs and plans under `docs/` have no frontmatter, and the in-repo `index.md` files carry frontmatter and tables that OKF §8 doesn't allow. `scripts/gen-okf.py --export <dir>` is what emits a strictly conformant bundle: it moves each index file's prose to an `overview.md` and writes a §8 listing in its place.
+Scope note: it is the *knowledge documents* that follow OKF, not the repository as a whole. `README.md`, `CLAUDE.md`, and the specs and plans under `docs/` have no frontmatter, so they are not concepts (§3.2). The in-repo directory `index.md` files carry frontmatter and tables that OKF §8 doesn't allow, and `sources` entries here are repo-root paths without the leading `/` that §6 expects. `scripts/gen-okf.py --export <dir>` is what emits a strictly conformant bundle: it moves each index file's prose to an `overview.md` and writes a §8 listing in its place.
 
-### Trust and lifecycle (OKF v0.2 §5)
+### Trust and lifecycle (OKF §5)
 
-OKF v0.2 adds frontmatter that says who wrote a document, who checked it, and when it goes stale. Only `last_reviewed` is stored here; the rest would go stale on every commit, so `--export` derives it:
+OKF defines frontmatter that says who wrote a document, who checked it, and when it goes stale. Only `last_reviewed` is stored here; the rest would go stale on every commit, so `--export` derives it:
 
 | OKF field | Source | Exported as |
 |---|---|---|
 | `status` | stored | `draft`, `stable` or `deprecated` |
 | `sources` | stored | each entry becomes `{id, resource, last_modified}`; a repo path becomes a GitHub URL at `HEAD`, and `last_modified` is the source file's last commit |
-| `generated` | git: the last commit to the doc | `by` is `claude-code/<model>` when the commit has a Claude `Co-Authored-By:` trailer, `process:<bot>` for a GitHub bot, otherwise `human:<email user>` |
-| `verified` | `last_reviewed` + the commit that last changed that line | `at` is `last_reviewed`. `by` is `human:<user>` only if that commit has a `Reviewed-by:` trailer or no Claude co-author; otherwise it is the agent |
+| `generated` | git: the last commit that changed the doc's text | `by` is `claude-code/<model>` when the commit has a Claude `Co-Authored-By:` trailer, `process:<bot>` for a GitHub bot, otherwise `human:<email user>` |
+| `verified` | `last_reviewed` + the commit that last changed it | `at` is that commit's time when it already contains the current text, otherwise midnight UTC on `last_reviewed`. `by` is `human:<user>` only if that commit has a `Reviewed-by:` trailer or no Claude co-author; otherwise it is the agent |
 | `stale_after` | `last_reviewed` + 180 days | the same window as the validator's staleness warning |
 
 `human:` matters because OKF consumers rank a document **human-reviewed** only when a `human:` actor verified it. A `last_reviewed` bump in an agent-written commit counts as **machine-confirmed**. To record that you read a doc, bump `last_reviewed` in a commit carrying `Reviewed-by: Your Name <you@example.com>`.
 
-### Per-claim citations (OKF v0.2 §5.1)
+**An edit outdates a review.** OKF v0.3 counts a verification only if it is not older than the last meaningful change (§5.3), so a doc edited after its `last_reviewed` reads as **unverified**. `scripts/doc_history.py` decides what is meaningful: any change to the body, `title` or `description`, ignoring whitespace and link targets. Changes to other frontmatter keys don't count; typo fixes do. `validate-agent-docs.py` lists the docs this affects and, on a PR, annotates the ones the PR touches. It is a notice, never a failure.
+
+- If you checked the whole doc while editing it, set `last_reviewed` to today in the same commit as the edit, or a later one.
+- If you didn't, leave `last_reviewed` alone. The notice is then correct.
+- `last_reviewed` is a date, so a second edit on the day of a review can't be marked reviewed until the next day.
+
+Both scripts read git history, so run them in a full clone (`git fetch --unshallow`).
+
+### Per-claim citations (OKF §5.1)
 
 To tie one claim to one source, give that source the mapping form with an `id` and cite it with a markdown footnote whose label is the `id`:
 
