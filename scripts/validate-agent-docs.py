@@ -6,25 +6,30 @@ frontmatter validity, link/source resolution, catalog_entity name match,
 base-apps index coverage, and that each in-scope app's Argo CD Application
 excludes its catalog-info.yaml via spec.source.directory.exclude (co-located
 catalog-info.yaml files would otherwise fail Argo CD sync). Staleness is a
-warning unless --staleness-fails.
+warning unless --staleness-fails. Docs edited since their last review are
+listed but never fail; --changed-since REF also annotates the ones a PR touches.
 """
 from __future__ import annotations
 
 import argparse
 import re
+import sys
 from datetime import date, datetime
 from pathlib import Path
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from doc_history import git, history, is_shallow, review_is_current  # noqa: E402
+
 REQUIRED_KEYS = [
-    # OKF v0.2 interop fields (see templates/agent-docs/README.md).
+    # OKF v0.3 interop fields (see templates/agent-docs/README.md).
     "type", "title", "description",
     # This repo's own agent-docs contract.
     "app", "catalog_entity", "kind", "namespace", "last_reviewed", "status", "tags", "sources",
 ]
 KIND_VALUES = {"docs", "runbook"}
-# OKF v0.2 reserves `status` for lifecycle (§5.4), so the contract uses its values.
+# OKF reserves `status` for lifecycle (§5.4), so the contract uses its values.
 STATUS_VALUES = {"stable", "draft", "deprecated"}
 # `kind` stays the single source of truth; `type` is its OKF-facing label and
 # must agree, so external consumers and the validator cannot disagree.
@@ -82,7 +87,7 @@ def validate_frontmatter(fm: dict) -> list[str]:
 
 
 def _validate_source_entries(sources: list) -> list[str]:
-    """A source is a bare repo path, or an OKF v0.2 mapping with `id` and
+    """A source is a bare repo path, or an OKF mapping with `id` and
     `resource` (plus an optional `title`). The mapping form exists so a body
     footnote can cite it by `id`."""
     errors, ids = [], set()
@@ -117,7 +122,7 @@ _FOOTNOTE_DEF = re.compile(r"^\[\^([^\]\s]+)\]:", re.M)
 
 
 def validate_footnotes(fm: dict, body: str) -> list[str]:
-    """Per-claim citations (OKF v0.2 §5.1): a footnote label is the join key
+    """Per-claim citations (OKF §5.1): a footnote label is the join key
     into `sources`, so every cited label must be a sources `id` and must be
     defined (or it renders as literal text)."""
     body = _CODE_SPAN.sub("", _FENCE.sub("", body))
@@ -242,6 +247,28 @@ def check_staleness(repo_root: Path, apps: list[str], today: date, max_age_days:
     return warnings
 
 
+def check_edited_since_review(repo_root: Path, apps: list[str]) -> list[tuple[str, str]]:
+    """(path, message) for docs whose text changed after their last review.
+
+    OKF v0.3 §5.3 reads these as unverified, whatever last_reviewed says.
+    """
+    lapsed = []
+    for app in apps:
+        for md in ("docs.md", "runbook.md"):
+            rel = f"base-apps/{app}/{md}"
+            path = repo_root / rel
+            if not path.is_file():
+                continue
+            try:
+                reviewed = _as_date(parse_frontmatter(path.read_text())["last_reviewed"])
+            except (ValueError, KeyError):
+                continue
+            hist = history(repo_root, rel)
+            if hist and not review_is_current(hist, reviewed):
+                lapsed.append((rel, f"text changed {hist['changed']['at'][:10]}, last_reviewed {reviewed}"))
+    return lapsed
+
+
 def _exclude_covers_catalog(exclude) -> bool:
     """Whether an Argo CD Application's spec.source.directory.exclude covers
     catalog-info.yaml (accepts a string glob or a list of globs)."""
@@ -311,6 +338,8 @@ def main(argv=None) -> int:
     parser.add_argument("--repo-root", default=".", type=Path)
     parser.add_argument("--staleness-fails", action="store_true")
     parser.add_argument("--today", default=None, help="override today (YYYY-MM-DD) for testing")
+    parser.add_argument("--changed-since", metavar="REF", default=None,
+                        help="annotate (GitHub Actions) docs changed since REF that are edited but not re-reviewed")
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
@@ -324,6 +353,21 @@ def main(argv=None) -> int:
     errors.extend(check_index_coverage(repo_root))
 
     warnings = check_staleness(repo_root, apps, today)
+
+    if is_shallow(repo_root):
+        print("NOTE: shallow clone; skipped the edited-since-review check (needs full git history).")
+    else:
+        lapsed = check_edited_since_review(repo_root, apps)
+        if lapsed:
+            print(f"NOTE: {len(lapsed)} doc(s) edited since their last review (OKF reads them as unverified):")
+        for rel, message in lapsed:
+            print(f"  {rel}: {message}")
+        if args.changed_since:
+            touched = set((git(repo_root, "diff", "--name-only", f"{args.changed_since}...HEAD") or "").split("\n"))
+            for rel, message in lapsed:
+                if rel in touched:
+                    print(f"::warning file={rel},title=Edited since last review::{message}. "
+                          f"If you checked the whole doc, set last_reviewed to today.")
 
     for w in warnings:
         print(f"WARN: {w}")
