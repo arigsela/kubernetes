@@ -132,10 +132,55 @@ def test_ids_that_are_not_hex_are_accepted(xbox):
     assert xbox["Got Me Wrong"]["candidate_id"] == "59297999406f17.68910854"
 
 
-@pytest.mark.parametrize("bad", [None, "", "../../etc", "a b", "x" * 200])
+BAD_IDS = [None, "", "../../etc", "a b", "x" * 200]
+
+
+@pytest.mark.parametrize("bad", BAD_IDS)
 def test_a_record_without_a_usable_id_is_skipped(make, load, bad):
-    client, _ = make(rb3ps3=edited(load, file_id=bad), rb3=load("empty.json"))
-    assert client.search("x") == []
+    data = load("ps3_list.json")
+    data["data"]["songs"][0]["file"]["file_id"] = bad
+    client, _ = make(rb3ps3=data)
+    assert len(client.search("x")) == 4
+
+
+def test_no_usable_id_at_all_is_an_error_not_an_empty_result(make, load, search):
+    client, _ = make(rb3ps3=edited(load, file_id="1234567"), rb3=load("empty.json"))
+    with pytest.raises(search.RhythmVerseError):
+        client.search("x")
+
+
+@pytest.mark.parametrize("field, value, key, want", [
+    ("audio_type", [], "audio_type", None),
+    ("audio_type", {}, "multitrack", None),
+    ("downloads", float("inf"), "downloads", None),
+    ("downloads", False, "downloads", None),
+    ("downloads", "41", "downloads", 41),
+    ("download_url", "/a/\ud800.pkg", "download_url", None),
+    ("unpitched", False, "pitched_vocals", None),
+    ("file_name", ["a.pkg"], "file_name", None),
+    ("file_id", 123456789, "candidate_id", "123456789"),
+    ("author", [], "charter", "example-charter-1"),
+])
+def test_oddly_typed_fields_become_unknown(make, load, field, value, key, want):
+    client, _ = make(rb3ps3=edited(load, **{field: value}))
+    assert client.search("x")[0][key] == want
+
+
+@pytest.mark.parametrize("yes, no", [(1, 0), ("1", "0"), (True, False)])
+def test_only_charted_difficulties_are_listed(make, load, yes, no):
+    client, _ = make(rb3ps3=edited(load, difficulties={"drums": {"e": no, "h": no, "x": yes}}))
+    assert client.search("x")[0]["instruments"]["drums"]["difficulties"] == ["expert"]
+
+
+def test_a_tier_is_kept_when_the_difficulty_map_omits_the_instrument(make, load):
+    client, _ = make(rb3ps3=edited(load, difficulties={"drums": {"x": 1}}, diff_prokeys=4))
+    assert client.search("x")[0]["instruments"]["prokeys"] == {"tier": 4, "difficulties": None}
+
+
+def test_vocal_parts_show_vocals_are_charted(make, load):
+    client, _ = make(rb3ps3=edited(load, difficulties={"drums": {"x": 1}}, diff_vocals=None,
+                                  vocal_parts_authored="2"))
+    assert client.search("x")[0]["pitched_vocals"] is True
 
 
 @pytest.mark.parametrize("raw, name, multitrack", [
