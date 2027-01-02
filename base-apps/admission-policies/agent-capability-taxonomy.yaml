@@ -27,6 +27,8 @@
 #   propose      changes a PROPOSAL surface only: a branch or a pull request on
 #                arigsela/kubernetes or arigsela/taskboard, never a cluster, an account or a merge. May be
 #                bound without requireApproval; the merge is the human gate (§V.94).
+#                One exception with no human gate: create_job queues a song for the gaming PC
+#                (owner, 2027-01-02). It is `propose` only from rb3-songs (§V.115).
 #                A `read` template may not bind it; `propose`, `write` and `admin` may.
 #   write        mutates state. May only be bound in an MCP binding with
 #                requireApproval: true (kagent 1.0 gates per binding, not per tool).
@@ -56,7 +58,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: agent-guardrails
 data:
-  # ---------------------------------------------------------------- read (61)
+  # ---------------------------------------------------------------- read (65)
   read: |
     [
       "k8s_get_resources",
@@ -124,20 +126,28 @@ data:
       "brave_web_search",
       "brave_news_search",
 
-      "replay_ui_steps"
+      "replay_ui_steps",
+
+      "check_library",
+      "search_rhythmverse",
+      "get_job",
+      "list_jobs"
     ]
 
-  # ------------------------------------------------------------- propose (4)
+  # ------------------------------------------------------------- propose (5)
   # Branches and pull requests on arigsela/kubernetes and arigsela/taskboard (the App is installed
   # on both), through the implementer GitHub MCP server (base-apps/kagent/implementer-mcp.yaml). Nothing here touches a cluster or merges
   # anything: merge_pull_request, update_pull_request (close/retarget), delete_file and the
   # review tools are never loaded there.
+  # create_job (rb3-songs) is the song request queue: see server-pinned-tools.
   propose: |
     [
       "create_branch",
       "create_or_update_file",
       "push_files",
-      "create_pull_request"
+      "create_pull_request",
+
+      "create_job"
     ]
   # --------------------------------------------------------------- write (13)
   # Every tool here MUST be in a requireApproval: true binding wherever it is bound.
@@ -225,7 +235,7 @@ data:
       "agent-docs"
     ]
 
-  # ------------------------------------------------- server-pinned tools (1)
+  # ------------------------------------------------- server-pinned tools (2)
   # Not a tool class: {tool: RemoteMCPServer name}, a classified tool whose class holds only
   # when it is bound from that one server. A binding of the tool from any other server is
   # denied at admission (agent-capability, rule 2b) and in CI (validate-agent-capability.py,
@@ -234,7 +244,11 @@ data:
   #                    touch, a throwaway copy of Taskboard (its own app process and database)
   #                    that it starts per call. A same-named tool on another server could
   #                    touch anything.
+  #   create_job       a generic name, ungated as `propose`: on rb3-songs it only queues a song from
+  #                    a stored search result, or a note for an adult, and the service refuses
+  #                    duplicates and requests past the song limit. Elsewhere it could start anything.
   server-pinned-tools: |
     {
-      "replay_ui_steps": "taskboard-browser"
+      "replay_ui_steps": "taskboard-browser",
+      "create_job": "rb3-songs"
     }

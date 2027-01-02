@@ -682,11 +682,12 @@ def test_propose_is_ranked_between_read_and_write():
     assert "propose" not in vac.MUST_APPROVE
 
 
-def test_real_taxonomy_propose_list_is_exactly_the_four_pr_tools():
-    """update_pull_request is out (review I3, 2026-10-14): it can close or retarget any PR."""
+def test_real_taxonomy_propose_list_is_the_four_pr_tools_and_create_job():
+    """update_pull_request is out (review I3, 2026-10-14): it can close or retarget any PR.
+    create_job is the owner's choice (2027-01-02, §V.115), and the pin below bounds it."""
     tools, _ = vac.load_taxonomy(REPO)
     assert {t for t, c in tools.items() if c == "propose"} == {
-        "create_branch", "create_or_update_file", "push_files", "create_pull_request"}
+        "create_branch", "create_or_update_file", "push_files", "create_pull_request", "create_job"}
 
 
 # ------------------------------------- invariant 8: pinned tools (§V.113)
@@ -695,7 +696,7 @@ def test_real_taxonomy_propose_list_is_exactly_the_four_pr_tools():
 # (owner option 1, 2026-10-29).
 
 PIN_MESSAGE = ("AgentTemplate 'investigator' binds replay_ui_steps from a server other than "
-               "taskboard-browser: a pinned tool is read only because that one server bounds "
+               "taskboard-browser: a pinned tool has its class only because that one server bounds "
                "what it can touch.")
 
 
@@ -771,12 +772,12 @@ def test_pinned_tool_must_itself_be_classified(tmp_path, capsys):
     assert "click_anything" in capsys.readouterr().err
 
 
-def test_real_taxonomy_classifies_replay_ui_steps_read_and_pins_it():
+def test_real_taxonomy_classifies_and_pins_replay_ui_steps_and_create_job():
     tools, _ = vac.load_taxonomy(REPO)
     assert tools.get("replay_ui_steps") == "read"
     pinned, errors = vac.load_pinned_tools(REPO)
     assert not errors, errors
-    assert pinned == {"replay_ui_steps": "taskboard-browser"}
+    assert pinned == {"replay_ui_steps": "taskboard-browser", "create_job": "rb3-songs"}
 
 
 # ----------------------------------- the generated admission policy (rule 2b)
@@ -809,5 +810,5 @@ def test_generator_compiles_server_pinned_tools_into_the_pin_rule(tmp_path):
     rule = [v for v in policy["spec"]["validations"] if v["expression"] == PIN_RULE]
     assert len(rule) == 1, policy["spec"]["validations"]
     assert "from a server other than" in rule[0]["messageExpression"]
-    assert "a pinned tool is read only because that one server bounds what it can touch." in (
+    assert "a pinned tool has its class only because that one server bounds what it can touch." in (
         rule[0]["messageExpression"])

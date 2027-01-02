@@ -498,7 +498,7 @@ def check_pinned_tools(templates, pinned, taxonomy) -> list[str]:
                     continue
                 errors.append(
                     f"AgentTemplate '{_name(doc)}' binds {tool} from a server other than {want}: "
-                    f"a pinned tool is read only because that one server bounds what it can "
+                    f"a pinned tool has its class only because that one server bounds what it can "
                     f"touch. It names {server.get('kind')}/{server.get('name')} ({path}; "
                     f"§V.113).")
     return errors
