@@ -5,11 +5,11 @@ kind: Component
 metadata:
   name: rb3-songs
   namespace: rb3-songs
-  description: Song request queue for Rock Band 3 Deluxe on the gaming PC, with an HTTP API for the Windows worker and MCP tools for an agent
+  description: Song request queue for Rock Band 3 Deluxe on the gaming PC, with an HTTP API for the Windows worker, MCP tools for an agent and the family's request page
   annotations:
     agent-docs/path: docs.md
     backstage.io/techdocs-ref: dir:.
-    backstage.io/kubernetes-label-selector: 'app=rb3-songs'
+    backstage.io/kubernetes-label-selector: 'app in (rb3-songs,rb3-songs-page)'
     backstage.io/kubernetes-namespace: rb3-songs
   tags: [python, sqlite, mcp, agentgateway]
 spec:

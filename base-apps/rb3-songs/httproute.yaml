@@ -1,5 +1,5 @@
 ---
-# The worker API only: the MCP tools have no route. The home-only allow-list for this host is in
+# The worker API. The request page takes the other paths (page-httproute.yaml); the MCP tools have no route. The home-only allow-list for this host is in
 # base-apps/istio-ingress/authorizationpolicy.yaml; the bearer token is the second layer.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

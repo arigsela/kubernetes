@@ -124,13 +124,15 @@ def test_who_may_reach_the_pod_and_what_it_may_reach():
     assert sorted(spec["policyTypes"]) == ["Egress", "Ingress"]
 
     def rules(side, peers):
-        return {(peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"],
+        own = {"matchLabels": {"kubernetes.io/metadata.name": "(own)"}}  # a podSelector alone
+        return {(peer.get("namespaceSelector", own)["matchLabels"]["kubernetes.io/metadata.name"],
                  ",".join(peer.get("podSelector", {}).get("matchLabels", {}).values()), port["port"])
                 for rule in spec[side] for peer in rule[peers] if "ipBlock" not in peer for port in rule["ports"]}
 
     # Without its pod label, a peer is a whole namespace, and the tools on 3000 have no login.
     assert rules("ingress", "from") == {("istio-ingress", "", 8080), ("ate-system", "atenet-egress", 3000),
-                                        ("kagent", "kagent,controller", 3000), ("logging", "prometheus", 15020)}
+                                        ("kagent", "kagent,controller", 3000), ("logging", "prometheus", 15020),
+                                        ("(own)", "rb3-songs-page", 8081)}  # the job list has no login either
     assert rules("egress", "to") == {("kube-system", "kube-dns", 53), ("tracing", "otel-collector", 4317)}
 
 
@@ -154,12 +156,14 @@ def test_the_search_reaches_public_https_and_nothing_internal():
 
 def test_each_service_reaches_its_containers_port():
     labels = one("Deployment", "rb3-songs")["spec"]["template"]["metadata"]["labels"]
-    for service, name in (("rb3-songs", "worker"), ("rb3-songs-mcp", "mcp")):
+    ports = {p["name"]: p["containerPort"] for c in pod()["containers"] for p in c["ports"]}
+    for service, name in (("rb3-songs", "http"), ("rb3-songs-jobs", "jobs"), ("rb3-songs-mcp", "mcp")):
         spec = one("Service", service)["spec"]
         assert spec["selector"].items() <= labels.items(), service
         (port,) = spec["ports"]
-        assert port["port"] == port["targetPort"] == container(name)["ports"][0]["containerPort"]
-    assert {e["name"]: e.get("value") for e in container("worker")["env"]}["PORT"] == "8080"
+        assert port["port"] == port["targetPort"] == ports[name]
+    env = {e["name"]: e.get("value") for e in container("worker")["env"]}
+    assert (env["PORT"], env["JOBS_PORT"]) == ("8080", "8081")
     assert yaml.safe_load(local_yaml())["binds"][0]["port"] == 3000
 
 
@@ -189,13 +193,14 @@ def test_the_listener_uses_the_apps_own_certificate():
     assert grant["from"] == [{"group": "gateway.networking.k8s.io", "kind": "Gateway", "namespace": "istio-ingress"}]
 
 
-def test_only_the_worker_paths_have_a_route():
+def test_only_the_worker_paths_and_the_page_have_a_route():
     routes = [d for f in APP.glob("*.yaml") for d in yaml.safe_load_all(f.read_text()) if d and d["kind"] == "HTTPRoute"]
-    assert len(routes) == 1
-    spec = routes[0]["spec"]
-    assert spec["hostnames"] == [HOST] and [p["sectionName"] for p in spec["parentRefs"]] == ["https-rb3-songs"]
-    assert [(m["path"], b["name"], b["port"]) for r in spec["rules"] for m in r["matches"] for b in r["backendRefs"]] == [
-        ({"type": "PathPrefix", "value": "/worker"}, "rb3-songs", 8080)]
+    for spec in (route["spec"] for route in routes):
+        assert spec["hostnames"] == [HOST] and [p["sectionName"] for p in spec["parentRefs"]] == ["https-rb3-songs"]
+    # The longer prefix wins. Neither the tools (3000) nor the job list (8081) may appear here.
+    assert sorted((m["path"]["type"], m["path"]["value"], b["name"], b["port"]) for route in routes
+                  for r in route["spec"]["rules"] for m in r["matches"] for b in r["backendRefs"]) == [
+        ("PathPrefix", "/", "rb3-songs-page", 8080), ("PathPrefix", "/worker", "rb3-songs", 8080)]
 
 
 def test_the_host_admits_the_home_address_only():

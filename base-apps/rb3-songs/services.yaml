@@ -31,3 +31,36 @@ spec:
       port: 3000
       targetPort: 3000
       appProtocol: kgateway.dev/mcp
+---
+# The read-only job list for the request page. No route and no token: network-policy.yaml admits
+# only the page's pod on this port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: rb3-songs-jobs
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+spec:
+  selector:
+    app: rb3-songs
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+---
+# The family's request page (page-httproute.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: rb3-songs-page
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs-page
+spec:
+  selector:
+    app: rb3-songs-page
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

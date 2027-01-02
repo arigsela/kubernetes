@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rock Band song requests</title>
+  <link rel="stylesheet" href="/page.css">
+  <script src="/page.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Ask for a song</h1>
+    <ol id="talk" aria-live="polite"></ol>
+    <form id="ask">
+      <label for="text" id="text-label">Which song do you want in Rock Band?</label>
+      <textarea id="text" rows="2" maxlength="300" required placeholder="Everlong by Foo Fighters"></textarea>
+      <label for="name">Your name <span>(if you like)</span></label>
+      <input id="name" maxlength="40" autocomplete="given-name">
+      <button id="send" type="submit">Ask</button>
+      <button id="restart" type="button" hidden>Ask for a different song</button>
+      <p id="note" role="status"></p>
+    </form>
+    <h2>Songs people asked for</h2>
+    <p id="jobs-note">Loading…</p>
+    <ul id="jobs"></ul>
+    <noscript><p>This page needs JavaScript.</p></noscript>
+  </main>
+</body>
+</html>

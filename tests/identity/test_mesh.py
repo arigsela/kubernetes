@@ -183,3 +183,51 @@ def test_backstage_presents_a_projected_token():
     assert any(m["mountPath"] == "/var/run/kagent" and m["readOnly"] for m in c["volumeMounts"])
     text = (REPO / "base-apps/kagent/authorization-policy.yaml").read_text()
     assert "ns/backstage/sa/default" not in text, "the Backstage exception rule must go with the token"
+
+
+# ---- the song request page may call one agent (§V.116)
+
+SA = "https://kubernetes.default.svc.cluster.local/system:serviceaccount"
+PAGE = {"principal": "cluster.local/ns/rb3-songs/sa/rb3-songs-page", "token": f"{SA}:rb3-songs:rb3-songs-page"}
+ONE_AGENT = {"port": "8083", "method": "POST", "path": "/agents/kagent/rb3-song-request"}
+
+
+def _denied(caller, request):
+    """Istio's rules: sources are ORed, operations are ORed, the fields of one entry are ANDed."""
+    policy = one("base-apps/kagent/authorization-policy.yaml", "AuthorizationPolicy", "rb3-songs-page-one-agent")["spec"]
+    assert policy["action"] == "DENY" and policy["targetRefs"] == [
+        {"group": "gateway.networking.k8s.io", "kind": "Gateway", "name": "kagent-waypoint"}]
+    (rule,) = policy["rules"]
+    assert set(rule) == {"from", "to"}
+    names = {"principals": caller.get("principal"), "requestPrincipals": caller.get("token")}
+    values = {"notPorts": request["port"], "notMethods": request["method"], "notPaths": request["path"]}
+    for entry in rule["from"]:
+        assert all("*" not in v for listed in entry["source"].values() for v in listed), "no wildcard caller"
+    return (any(all(names[k] in listed for k, listed in e["source"].items()) for e in rule["from"])
+            and any(all(values[k] not in listed for k, listed in e["operation"].items()) for e in rule["to"]))
+
+
+def test_the_song_page_may_post_to_its_agent_and_nothing_else():
+    assert not _denied(PAGE, ONE_AGENT)
+    for change in ({"path": "/agents/kagent/k8s-agent"}, {"path": "/agents/kagent/rb3-song-request/"}, {"path": "/mcp"},
+                   {"path": "/agents/kagent/rb3-song-request/../k8s-agent"}, {"path": "/api/sessions"},
+                   {"method": "GET"}, {"port": "8444"}, {"port": "8084"}, {"port": "8084", "path": "/mcp"}):
+        assert _denied(PAGE, ONE_AGENT | change), change
+    for half in ({"principal": PAGE["principal"]}, {"token": PAGE["token"]}):
+        assert _denied(half, ONE_AGENT | {"path": "/agents/kagent/k8s-agent"}), half
+
+
+def test_the_song_page_rule_touches_no_other_caller():
+    mesh = "cluster.local/ns/{}/sa/{}"
+    callers = [
+        {"principal": mesh.format("istio-ingress", "main-istio"), "token": "https://dex.arigsela.com/a-person"},
+        {"principal": mesh.format("kagent", "kagent-ui")}, {"principal": mesh.format("kagent", "kagent-controller")},
+        {"principal": mesh.format("kagent", "default")}, {},
+        *({"principal": mesh.format(ns, sa), "token": f"{SA}:{ns}:{sa}"} for ns, sa in (
+            ("dispatcher", "dispatcher"), ("slack-bridge", "slack-bridge"), ("hk-demo", "hk-demo"), ("backstage", "default"),
+            ("kagent", "eval-gate"), ("kagent", "docs-checker-trigger"), ("kagent", "bug-investigator-trigger"),
+            ("rb3-songs", "rb3-songs"), ("rb3-songs", "default"), ("rb3-songs", "rb3-songs-page-2")))]
+    for caller in callers:
+        for request in (ONE_AGENT, {"port": "8083", "method": "GET", "path": "/agents/kagent/k8s-agent"},
+                        {"port": "8084", "method": "POST", "path": "/mcp"}):
+            assert not _denied(caller, request), (caller, request)

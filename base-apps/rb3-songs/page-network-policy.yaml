@@ -1,0 +1,58 @@
+---
+# This pod is in the mesh, unlike the rest of the namespace, so mesh traffic arrives on HBONE (15008).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rb3-songs-page
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs-page
+spec:
+  podSelector:
+    matchLabels:
+      app: rb3-songs-page
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-ingress
+      ports:
+        - port: 8080
+          protocol: TCP
+        - port: 15008
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app: rb3-songs
+      ports:
+        - port: 8081
+          protocol: TCP
+    # The agent, through the kagent waypoint only. If the pod is not in the mesh this blocks the call,
+    # so it can never reach the controller without the waypoint checking who it is.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kagent
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: kagent-waypoint
+      ports:
+        - port: 15008
+          protocol: TCP
