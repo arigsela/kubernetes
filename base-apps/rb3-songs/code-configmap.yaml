@@ -38,13 +38,15 @@ data:
     (7500) for `mcp`.
 
     A job's download URL comes from a stored search result, never from the model, and only a direct https
-    link to a .pkg on a public host counts (download_link). A song without one becomes a needs_manual job,
-    which the worker can never claim. The worker still has to check where a host name resolves.
+    link to a .pkg on a public host counts (download_link), and not a file marked EU only (eu_only): the
+    game is the US version. A song without one becomes a needs_manual job, which the worker can never
+    claim. The worker still has to check where a host name resolves.
 
     Standard library only: it runs on a plain python image from a ConfigMap.
     """
     from __future__ import annotations
 
+    import collections
     import contextlib
     import difflib
     import hmac
@@ -210,6 +212,15 @@ data:
         internal = any(host == end or host.endswith("." + end) for end in INTERNAL)
         direct = parts.scheme == "https" and port in (None, 443) and "@" not in parts.netloc
         return value if name and direct and not internal and parts.path.lower().endswith(".pkg") else ""
+
+
+    def eu_only(found: dict) -> bool:
+        """The file name marks it EU and not US. A word the song itself has ("Us and Them") is no marker."""
+        def words(value) -> collections.Counter:
+            return collections.Counter(re.findall(r"[^\W_]+", value.casefold()) if isinstance(value, str) else ())
+
+        marks = words(found.get("file_name")) - words(found.get("title")) - words(found.get("artist"))
+        return marks["eu"] > 0 and not marks["us"]
 
 
     def origin(err: BaseException) -> str:
@@ -409,7 +420,8 @@ data:
                 keys = song_key(title), song_key(artist, artist=True)
                 if any((song["title_key"], song["artist_key"]) == keys for song in self._songs(db)):
                     return {"created": False, "reason": "already_installed", "job": None}
-                url = download_link(found.get("download_url")) if found.get("has_ps3_pkg") is True else ""
+                eu = found.get("has_ps3_pkg") is True and eu_only(found)
+                url = download_link(found.get("download_url")) if found.get("has_ps3_pkg") is True and not eu else ""
                 for row in db.execute("SELECT * FROM jobs WHERE title_key = ? AND artist_key = ? AND status NOT IN"
                                       " ('installed', 'failed') ORDER BY seq DESC", keys):
                     if row["status"] != "needs_manual" or not url or row["candidate_id"] == candidate_id:
@@ -422,6 +434,9 @@ data:
                     problem = "No PS3 .pkg that installs by itself" if found.get("has_ps3_pkg") else "No PS3 .pkg to install"
                     status, message = "needs_manual", (f'{problem} for "{title}" by {artist}. '
                                                        f"An adult can {where} {link}")
+                    if eu:
+                        message = (f'The PS3 .pkg for "{title}" by {artist} is the EU version, and this game is the US '
+                                   f"version. An adult can look for a US file at {link}")
                 seq = db.execute(
                     "INSERT INTO jobs (title, artist, title_key, artist_key, candidate_id, source_page, download_url,"
                     " format, requested_by, status, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -584,8 +599,8 @@ data:
               ["query"], open_world=True),
         _tool("create_job",
               "Request one song. Give candidate_id from a search result to have it installed; if its file cannot be "
-              "downloaded directly, the job becomes needs_manual. Without a candidate, give title and artist: the job "
-              "becomes needs_manual with a RhythmVerse link, and an adult finishes it. An "
+              "downloaded directly, or is the EU version, the job becomes needs_manual. Without a candidate, give title "
+              "and artist: the job becomes needs_manual with a RhythmVerse link, and an adult finishes it. An "
               "installed song, or one already requested, gets no second job (created: false, with the reason).",
               {"candidate_id": _string("candidate_id of a search result"),
                "title": _string("Song title, only without a candidate_id", maxLength=200),

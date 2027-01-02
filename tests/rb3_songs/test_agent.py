@@ -89,7 +89,7 @@ def test_the_prompt_takes_the_us_file_and_never_an_eu_one():
     text = prompt()
     assert "`file_name` is the only place the region shows" in text and "`-EU-`" in text
     assert "prefer the US file" in text and "no region marker is fine" in text
-    assert "never use its `candidate_id`" in text, "has_ps3_pkg is true for an EU file, so create_job would queue it"
+    assert "never use its `candidate_id`" in text, "create_job would only make a needs_manual job of it"
 
 
 def test_the_prompt_confirms_first_and_answers_in_one_line():
