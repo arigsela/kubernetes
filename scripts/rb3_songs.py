@@ -45,8 +45,8 @@ MAX_TEXT = 2000
 SILENCE = 30 * 60  # seconds without a report before an active job is queued again
 MAX_ATTEMPTS = 3
 MAX_MATCHES = 3
-# UNCONFIRMED: the search page's address, to be confirmed from the RhythmVerse search work (plan 4.1).
-SEARCH_PAGE = "https://rhythmverse.co/search?q={query}"
+# RhythmVerse's Rock Band 3 list. No address there carries search text, so a person types it in.
+BROWSE_PAGE = "https://rhythmverse.co/songfiles/game/rb3"
 
 ACTIVE = ("claimed", "downloading", "installing")
 FINAL = ("installed", "needs_manual", "failed")
@@ -133,12 +133,10 @@ def web_url(value) -> str:
         return ""
 
 
-def manual_link(source_page, title: str, artist: str) -> str:
-    """The candidate's own RhythmVerse page, else a RhythmVerse search for the song."""
-    host = urllib.parse.urlsplit(web_url(source_page)).hostname or ""
-    if host == "rhythmverse.co" or host.endswith(".rhythmverse.co"):
-        return source_page
-    return SEARCH_PAGE.format(query=urllib.parse.quote(f"{artist} {title}", safe=""))
+def song_page(value) -> str:
+    """The candidate's own RhythmVerse page, else the list of all songs there."""
+    host = urllib.parse.urlsplit(web_url(value)).hostname or ""
+    return value if host == "rhythmverse.co" or host.endswith(".rhythmverse.co") else BROWSE_PAGE
 
 
 class Store:
@@ -317,10 +315,12 @@ class Store:
                 if row["status"] != "needs_manual" or not url or row["candidate_id"] == candidate_id:
                     return {"created": False, "reason": "already_requested", "job": self._public(row)}
             self._check_limit(db)
-            link, now = manual_link(found.get("source_page"), title, artist), self.clock()
+            link, now = song_page(found.get("source_page")), self.clock()
             status, message = "queued", ""
             if not url:
-                status, message = "needs_manual", f"No PS3 .pkg download to install. An adult can finish it here: {link}"
+                where = "search for it at" if link == BROWSE_PAGE else "get it from"
+                status, message = "needs_manual", (f'No PS3 .pkg to install for "{title}" by {artist}. '
+                                                   f"An adult can {where} {link}")
             seq = db.execute(
                 "INSERT INTO jobs (title, artist, title_key, artist_key, candidate_id, source_page, download_url,"
                 " format, requested_by, status, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
