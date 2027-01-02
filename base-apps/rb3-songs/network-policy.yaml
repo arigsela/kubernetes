@@ -52,7 +52,6 @@ spec:
       ports:
         - port: 15020
           protocol: TCP
-  # DNS and traces only. Searching RhythmVerse will need HTTPS added here.
   egress:
     - to:
         - namespaceSelector:
@@ -75,4 +74,20 @@ spec:
               app: otel-collector
       ports:
         - port: 4317
+          protocol: TCP
+    # The RhythmVerse search. A NetworkPolicy cannot name a host, so this is HTTPS to any public
+    # address; 10.0.0.0/8 covers the nodes, pods and Services.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - port: 443
           protocol: TCP

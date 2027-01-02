@@ -1,5 +1,6 @@
 """base-apps/rb3-songs: what the manifests must keep true for the service to be safe (§T.156, §V.114)."""
 import hashlib
+import ipaddress
 import re
 import subprocess
 import sys
@@ -125,12 +126,30 @@ def test_who_may_reach_the_pod_and_what_it_may_reach():
     def rules(side, peers):
         return {(peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"],
                  ",".join(peer.get("podSelector", {}).get("matchLabels", {}).values()), port["port"])
-                for rule in spec[side] for peer in rule[peers] for port in rule["ports"]}
+                for rule in spec[side] for peer in rule[peers] if "ipBlock" not in peer for port in rule["ports"]}
 
     # Without its pod label, a peer is a whole namespace, and the tools on 3000 have no login.
     assert rules("ingress", "from") == {("istio-ingress", "", 8080), ("ate-system", "atenet-egress", 3000),
                                         ("kagent", "kagent,controller", 3000), ("logging", "prometheus", 15020)}
     assert rules("egress", "to") == {("kube-system", "kube-dns", 53), ("tracing", "otel-collector", 4317)}
+
+
+def test_the_search_reaches_public_https_and_nothing_internal():
+    """A NetworkPolicy cannot name rhythmverse.co, so the rule is every public address on 443."""
+    spec = one("NetworkPolicy", "rb3-songs")["spec"]
+    (rule,) = [r for r in spec["egress"] if any("ipBlock" in peer for peer in r["to"])]
+    assert rule["ports"] == [{"port": 443, "protocol": "TCP"}]
+    (peer,) = rule["to"]
+    assert peer["ipBlock"]["cidr"] == "0.0.0.0/0"
+    blocked = [ipaddress.ip_network(net) for net in peer["ipBlock"]["except"]]
+
+    def reachable(address):
+        return not any(ipaddress.ip_address(address) in net for net in blocked)
+
+    for internal in ("10.42.1.7", "10.43.0.1", "10.0.1.50", "172.16.0.1", "172.31.255.1", "192.168.1.1",
+                     "169.254.169.254", "100.64.0.1", "127.0.0.1", "0.0.0.0"):
+        assert not reachable(internal), internal
+    assert reachable("1.1.1.1") and reachable("172.32.0.1")
 
 
 def test_each_service_reaches_its_containers_port():
