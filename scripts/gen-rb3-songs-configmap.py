@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Generate base-apps/rb3-songs/code-configmap.yaml from scripts/rb3_songs.py and
-rb3_songs_search.py.
+"""Generate base-apps/rb3-songs/code-configmap.yaml from scripts/rb3_songs.py and rb3_songs_search.py, and
+page-code-configmap.yaml from scripts/rb3_songs_page.py, kagent_a2a.py and rb3-songs-page/.
 
     ./scripts/gen-rb3-songs-configmap.py            # regenerate
     ./scripts/gen-rb3-songs-configmap.py --check    # CI: fail if stale
 
 The alert-demo pattern (gen-alert-demo-configmap.py): the pod runs the tested files from a
-ConfigMap on a plain python image. The generator also keeps the Deployment's checksum/code
-annotation, so a code change rolls the pod.
+ConfigMap on a plain python image. The generator also keeps each Deployment's checksum/code
+annotation, so a code change rolls that pod. Two ConfigMaps, so a page change never restarts the worker API.
 """
 from __future__ import annotations
 
@@ -21,13 +21,19 @@ from pathlib import Path
 
 import yaml
 
-SOURCES = {"rb3_songs.py": "scripts/rb3_songs.py", "rb3_songs_search.py": "scripts/rb3_songs_search.py"}
-OUT = "base-apps/rb3-songs/code-configmap.yaml"
-DEPLOYMENT = "base-apps/rb3-songs/deployment.yaml"
+APP = "base-apps/rb3-songs"
+# One row per pod: ConfigMap file, its name, the app label, the Deployment file, the sources.
+TARGETS = [
+    (f"{APP}/code-configmap.yaml", "rb3-songs-code", "rb3-songs", f"{APP}/deployment.yaml",
+     ["scripts/rb3_songs.py", "scripts/rb3_songs_search.py"]),
+    (f"{APP}/page-code-configmap.yaml", "rb3-songs-page-code", "rb3-songs-page", f"{APP}/page-deployment.yaml",
+     ["scripts/rb3_songs_page.py", "scripts/kagent_a2a.py", "scripts/rb3-songs-page/index.html",
+      "scripts/rb3-songs-page/page.js", "scripts/rb3-songs-page/page.css"]),
+]
 
 HEADER = """\
 ---
-# GENERATED, do not edit. Source: scripts/rb3_songs.py, rb3_songs_search.py (§T.156, tests/rb3_songs*/).
+# GENERATED, do not edit. Source: {sources} (§T.156, tests/rb3_songs*/).
 # Regenerate: ./scripts/gen-rb3-songs-configmap.py
 """
 
@@ -43,21 +49,22 @@ def _literal(dumper, data):
 yaml.add_representer(_Literal, _literal)
 
 
-def render(repo: Path) -> str:
-    data = {key: _Literal((repo / path).read_text()) for key, path in SOURCES.items()}
+def render(repo: Path, name: str, app: str, sources: list[str]) -> str:
+    data = {Path(path).name: _Literal((repo / path).read_text()) for path in sources}
     doc = {"apiVersion": "v1", "kind": "ConfigMap",
-           "metadata": {"name": "rb3-songs-code", "namespace": "rb3-songs", "labels": {"app": "rb3-songs"}},
+           "metadata": {"name": name, "namespace": "rb3-songs", "labels": {"app": app}},
            "data": data}
-    return HEADER + yaml.dump(doc, sort_keys=False, width=10_000, allow_unicode=True)
+    header = HEADER.format(sources=", ".join([sources[0], *(path.removeprefix("scripts/") for path in sources[1:])]))
+    return header + yaml.dump(doc, sort_keys=False, width=10_000, allow_unicode=True)
 
 
-def render_deployment(repo: Path, configmap: str) -> str:
-    """deployment.yaml with checksum/code set to the sha256 of the ConfigMap's data."""
+def render_deployment(repo: Path, deployment: str, configmap: str) -> str:
+    """The Deployment with checksum/code set to the sha256 of the ConfigMap's data."""
     data = json.dumps(yaml.safe_load(configmap)["data"], sort_keys=True).encode()
     text, count = re.subn(r'(checksum/code: )"[0-9a-f]*"', rf'\g<1>"{hashlib.sha256(data).hexdigest()}"',
-                          (repo / DEPLOYMENT).read_text())
+                          (repo / deployment).read_text())
     if count != 1:
-        raise SystemExit(f"{DEPLOYMENT}: expected one checksum/code annotation, found {count}")
+        raise SystemExit(f"{deployment}: expected one checksum/code annotation, found {count}")
     return text
 
 
@@ -67,9 +74,11 @@ def main(argv=None) -> int:
     ap.add_argument("--repo-root", default=".")
     args = ap.parse_args(argv)
     repo = Path(args.repo_root).resolve()
-    configmap = render(repo)
-    stale = []
-    for rel, want in {OUT: configmap, DEPLOYMENT: render_deployment(repo, configmap)}.items():
+    wanted, stale = {}, []
+    for out, name, app, deployment, sources in TARGETS:
+        wanted[out] = render(repo, name, app, sources)
+        wanted[deployment] = render_deployment(repo, deployment, wanted[out])
+    for rel, want in wanted.items():
         path = repo / rel
         have = path.read_text() if path.exists() else ""
         if have == want:

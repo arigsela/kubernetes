@@ -1,0 +1,103 @@
+---
+# The family's request page. One replica: the limits, answers and conversations are in memory.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rb3-songs-page
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs-page
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rb3-songs-page
+  template:
+    metadata:
+      labels:
+        app: rb3-songs-page
+        # Only this pod joins the mesh, not the namespace: the kagent waypoint then verifies its token
+        # (§V.91), while the worker API and the tools keep their plain ports.
+        istio.io/dataplane-mode: ambient
+      annotations:
+        # Written by scripts/gen-rb3-songs-configmap.py, so a code change rolls the pod.
+        checksum/code: "560d32c00f6338264783cad619b4819c76017d93ce2e2af742a7ae64db6f30db"
+    spec:
+      serviceAccountName: rb3-songs-page
+      automountServiceAccountToken: false
+      # Python as PID 1 ignores SIGTERM, and every rollout waits for the old pod to end.
+      terminationGracePeriodSeconds: 5
+      nodeSelector:
+        node.kubernetes.io/workload: application
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: page
+          image: python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+          command: ["python3", "-u", "/opt/rb3-songs-page/rb3_songs_page.py"]
+          env:
+            - name: KAGENT_A2A_BASE
+              value: http://kagent-controller.kagent.svc.cluster.local:8083
+            - name: KAGENT_TOKEN_FILE
+              value: /var/run/kagent/token
+            - name: JOBS_URL
+              value: http://rb3-songs-jobs.rb3-songs.svc.cluster.local:8081/jobs
+            # A POST from any other origin is refused.
+            - name: PUBLIC_ORIGIN
+              value: https://rb3-songs.arigsela.com
+            - name: PAGE_ASSETS
+              value: /opt/rb3-songs-page
+            - name: PORT
+              value: "8080"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 60
+            timeoutSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: code
+              mountPath: /opt/rb3-songs-page
+              readOnly: true
+            - name: kagent-token
+              mountPath: /var/run/kagent
+              readOnly: true
+          resources:
+            requests: {cpu: 10m, memory: 48Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+      volumes:
+        - name: code
+          configMap:
+            name: rb3-songs-page-code
+        # Audience kagent, rotated by the kubelet and read on every call (§V.92).
+        - name: kagent-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: kagent
+                  expirationSeconds: 3600
+                  path: token

@@ -1,5 +1,5 @@
 ---
-# The namespace is not in the mesh, so these ports are the pod's real ones (no HBONE).
+# This pod is not in the mesh, so these ports are the pod's real ones (no HBONE).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -22,6 +22,14 @@ spec:
               kubernetes.io/metadata.name: istio-ingress
       ports:
         - port: 8080
+          protocol: TCP
+    # The job list, which has no token: only the request page's pod (page-network-policy.yaml).
+    - from:
+        - podSelector:
+            matchLabels:
+              app: rb3-songs-page
+      ports:
+        - port: 8081
           protocol: TCP
     # The tools: an agent's calls leave Substrate through atenet-egress, and the kagent
     # controller lists the tools.

@@ -312,7 +312,7 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
-    # The RB3 song worker's API (§T.156); certificate and grant in base-apps/rb3-songs/.
+    # The RB3 song worker's API and the family's request page (§T.156); certificate and grant in base-apps/rb3-songs/.
     - name: https-rb3-songs
       protocol: HTTPS
       port: 443

@@ -394,8 +394,9 @@ spec:
               - 170.85.56.189/32
               - 170.85.130.202/32
               - 104.28.177.82/32
-    # rb3-songs (§T.156) - the home address ONLY: its one client is the gaming PC on the LAN, so the
-    # remote addresses the other rules carry are left out on purpose. A bearer token is the second layer.
+    # rb3-songs (§T.156) - the home address ONLY: its clients are the gaming PC and the family's devices on
+    # the LAN, so the remote addresses the other rules carry are left out on purpose. The worker API also
+    # needs a bearer token; the request page has no login, so for it this rule is the only gate (§V.116).
     - to:
         - operation:
             hosts:

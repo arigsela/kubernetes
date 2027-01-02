@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light dark;
+  --back: #f6f5f2; --card: #fff; --ink: #1d1c1a; --soft: #5f5b54; --line: #d9d5cc; --go: #a3341f; --on-go: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --back: #171614; --card: #24221f; --ink: #f2efe9; --soft: #b3ada2; --line: #3d3a35; --go: #f08a6c; --on-go: #1d1c1a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 1.0625rem/1.45 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 1rem; }
+h2 { font-size: 1.2rem; margin: 2.25rem 0 .5rem; }
+label { display: block; font-weight: 600; margin: 0 0 .35rem; }
+label span { font-weight: 400; color: var(--soft); }
+/* 1rem or more, or iOS zooms in when the field gets focus. */
+textarea, input {
+  display: block; width: 100%; margin: 0 0 1rem; padding: .7rem .8rem; font: inherit; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: .5rem; resize: vertical;
+}
+button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; border-radius: .5rem; cursor: pointer; }
+#send { background: var(--go); color: var(--on-go); border: 0; }
+#send:disabled { opacity: .55; cursor: default; }
+#restart { margin-top: .6rem; background: none; color: inherit; border: 1px solid var(--line); }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+#note { min-height: 1.5em; margin: .75rem 0 0; color: var(--soft); }
+ol, ul { list-style: none; margin: 0; padding: 0; }
+#talk li { margin: 0 0 .75rem; padding: .7rem .9rem; border-radius: .75rem; overflow-wrap: anywhere; }
+#talk .you { margin-left: 2.5rem; border: 1px solid var(--line); }
+#talk .helper { margin-right: 1rem; background: var(--card); font-size: 1.125rem; }
+#jobs li { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#jobs strong, #jobs .state, #jobs small { display: block; }
+#jobs small, #jobs-note { color: var(--soft); }
+[hidden] { display: none; }

@@ -1,7 +1,7 @@
 ---
 type: "Kubernetes App Runbook"
 title: "RB3 song requests — Runbook"
-description: "Operational runbook for rb3-songs: first deploy, worker access failures, the worker token, and stuck jobs."
+description: "Operational runbook for rb3-songs: first deploy, worker access failures, the worker token, stuck jobs, and the family's request page."
 app: rb3-songs
 catalog_entity: rb3-songs
 kind: runbook
@@ -17,6 +17,10 @@ sources:
   - base-apps/wan-ip-monitor/cronjob.yaml
   - scripts/rb3_songs.py
   - scripts/rb3_songs_search.py
+  - scripts/rb3_songs_page.py
+  - base-apps/rb3-songs/page-deployment.yaml
+  - base-apps/rb3-songs/page-network-policy.yaml
+  - base-apps/kagent/authorization-policy.yaml
   - scripts/provision-rb3-songs-vault.sh
   - scripts/simulate-rb3-worker.py
 ---
@@ -25,7 +29,7 @@ sources:
 
 Logs are one JSON line per event, with no token and no requester name:
 `kubectl -n rb3-songs logs deploy/rb3-songs -c worker`. The `mcp` container also logs agentgateway's
-own request lines.
+own request lines. The request page is `deploy/rb3-songs-page`; its lines never hold what someone wrote.
 
 ## Failure modes
 
@@ -39,7 +43,8 @@ own request lines.
 - **Fix:** copy the token again ("Read the worker token"), and restart the pod if the token was rotated.
 
 ### Symptom: the worker gets 404 on every call
-- **Check:** the path. Only `/worker/...` is routed; anything else is refused by the Gateway.
+- **Check:** the path. Only `/worker/...` reaches the worker API; any other path goes to the request page,
+  which answers 404 `There is nothing here.`
 
 ### Symptom: the name does not resolve, or the connection times out
 - **Check:** `dig +short rb3-songs.arigsela.com` against the current WAN address.
@@ -72,7 +77,44 @@ own request lines.
   30 MiB each.
 - **Fix:** make sure the client closes its sessions, then raise the limit.
 
+### Symptom: the page says "Sorry, something went wrong"
+- **Check:** `kubectl -n rb3-songs logs deploy/rb3-songs-page`. A `broken` line names the error.
+  - `URLError` or a connection error: the pod is not in the mesh, or its mesh state is stale after a node
+    reboot. `kubectl -n rb3-songs get pod -l app=rb3-songs-page -o jsonpath='{.items[*].metadata.annotations}'`
+    must show `ambient.istio.io/redirection: enabled`.
+  - `HTTP 403`: the waypoint refused the page's account (`base-apps/kagent/authorization-policy.yaml`).
+  - `state` is `TASK_STATE_FAILED`: the agent itself failed; see `base-apps/kagent/runbook.md`.
+- **Fix:** for a mesh problem, delete the page's pod. Nothing but open conversations is lost.
+
+### Symptom: the page says "That's all the songs I can look up today"
+- **Check:** the agent's daily budget is spent. It resets at 00:00 UTC.
+- **Fix:** wait, or raise `rb3-song-request` in `base-apps/model-gateway/budgets.yaml`.
+
+### Symptom: the page says "I can't see the song list right now"
+- **Check:** the page cannot read `http://rb3-songs-jobs.rb3-songs.svc.cluster.local:8081/jobs`. The service's
+  pod is restarting, or the 8081 rule in one of the two NetworkPolicies is missing.
+
 ## How-to
+
+### Check the request page
+In this order, after a deploy. The first step is the one with no precedent here: every other caller of
+kagent puts its whole namespace in the mesh, this pod joins by its own label.
+
+1. The pod is in the mesh: its annotations show `ambient.istio.io/redirection: enabled` (command above).
+2. The list loads at `https://rb3-songs.arigsela.com/` from a phone on Wi-Fi, and the worker still gets 200
+   on `/worker/health`.
+3. Ask for a song the family owns. The answer says so, and no job appears.
+4. Ask for something vague, then answer the agent's question: the second answer follows from the first.
+5. The page's account is refused another agent. This must answer 403:
+
+   ```bash
+   kubectl -n rb3-songs exec deploy/rb3-songs-page -- python3 -c '
+   import sys; sys.path.insert(0, "/opt/rb3-songs-page")
+   import kagent_a2a as a
+   a.send_message(a.IN_CLUSTER_BASE + "/agents/kagent/k8s-reader", "hi", user=None, token_file="/var/run/kagent/token")'
+   ```
+
+6. From a phone off Wi-Fi, the page answers 403.
 
 ### First deploy
 In this order:
@@ -139,5 +181,6 @@ The container already has the right `DB_PATH`.
 4. Put the new token in the worker's settings on the PC. Until then the worker gets 401.
 
 ### Change the code
-Edit `scripts/rb3_songs.py` or `scripts/rb3_songs_search.py`, run `scripts/gen-rb3-songs-configmap.py`, and commit both manifests it
-writes. The changed checksum restarts the pod.
+Edit `scripts/rb3_songs.py`, `scripts/rb3_songs_search.py`, `scripts/rb3_songs_page.py` or
+`scripts/rb3-songs-page/`, run `scripts/gen-rb3-songs-configmap.py`, and commit the manifests it writes. The
+changed checksum restarts that pod only.

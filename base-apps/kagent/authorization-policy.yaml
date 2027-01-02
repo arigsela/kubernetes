@@ -99,3 +99,32 @@ spec:
       when:
         - key: request.headers[x-agent-name]
           values: ["*"]
+---
+# The song request page (base-apps/rb3-songs) has no login, so its identity gets one thing in this
+# namespace: POST to the song request agent (§V.116). Two sources, either is enough: the pod's mesh
+# identity, and its token, should that be presented from elsewhere. No other caller matches.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: rb3-songs-page-one-agent
+  namespace: kagent
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: kagent-waypoint
+  action: DENY
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/rb3-songs/sa/rb3-songs-page"]
+        - source:
+            requestPrincipals: ["https://kubernetes.default.svc.cluster.local/system:serviceaccount:rb3-songs:rb3-songs-page"]
+      to:
+        - operation:
+            notPaths: ["/agents/kagent/rb3-song-request"]
+        - operation:
+            notMethods: ["POST"]
+        # The tool servers behind the same waypoint have no login of their own.
+        - operation:
+            notPorts: ["8083"]

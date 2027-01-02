@@ -1,0 +1,23 @@
+---
+# The request page: every path of the host that httproute.yaml's longer /worker prefix does not take.
+# Same home-only allow-list (base-apps/istio-ingress/authorizationpolicy.yaml); the page has no login.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rb3-songs-page
+  namespace: rb3-songs
+spec:
+  parentRefs:
+    - name: main
+      namespace: istio-ingress
+      sectionName: https-rb3-songs
+  hostnames:
+    - rb3-songs.arigsela.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: rb3-songs-page
+          port: 8080
