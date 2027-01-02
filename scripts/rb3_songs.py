@@ -207,7 +207,8 @@ def eu_only(found: dict) -> bool:
     def words(value) -> collections.Counter:
         return collections.Counter(re.findall(r"[^\W_]+", value.casefold()) if isinstance(value, str) else ())
 
-    marks = words(found.get("file_name")) - words(found.get("title")) - words(found.get("artist"))
+    title = re.sub(r"\([^)]*\)|\[[^]]*\]", " ", str(found.get("title")))  # "Live (EU)" names a region, not the song
+    marks = words(found.get("file_name")) - words(title) - words(found.get("artist"))
     return marks["eu"] > 0 and not marks["us"]
 
 
@@ -424,7 +425,8 @@ class Store:
                                                    f"An adult can {where} {link}")
                 if eu:
                     message = (f'The PS3 .pkg for "{title}" by {artist} is the EU version, and this game is the US '
-                               f"version. An adult can look for a US file at {link}")
+                               "version. An adult has to find a US file. "
+                               + (f"Search for it at {link}" if link == BROWSE_PAGE else f"The EU file's page is {link}"))
             seq = db.execute(
                 "INSERT INTO jobs (title, artist, title_key, artist_key, candidate_id, source_page, download_url,"
                 " format, requested_by, status, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
