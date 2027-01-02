@@ -237,6 +237,20 @@ data:
                   window:
                     rolling: 24h
                   onBudgetExceeded: Block
+            - key: $MODEL_GATEWAY_KEY_RB3_SONG_REQUEST
+              metadata:
+                name: rb3-song-request
+                group: rb3-song-request
+              allowedModels:
+                - claude-haiku-5-5
+              budgets:
+                - name: daily
+                  limit:
+                    unit: USD
+                    amount: 1.0
+                  window:
+                    rolling: 24h
+                  onBudgetExceeded: Block
             - key: $MODEL_GATEWAY_KEY_UI_DEFAULT
               metadata:
                 name: ui-default

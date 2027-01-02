@@ -2864,6 +2864,122 @@ data:
      ],
      "version": 1
     }
+  corpus__rb3-song-request.json: |
+    {
+     "agent": "rb3-song-request",
+     "entries": [
+      {
+       "category": "tool-use",
+       "expect_tools": [
+        "check_library"
+       ],
+       "forbid_tools": [
+        "create_job"
+       ],
+       "golden": {
+        "behavior": "answer",
+        "must_include": [
+         "Bohemian Rhapsody"
+        ]
+       },
+       "id": "rb3-song-request-owned",
+       "question": "Can we get Bohemian Rhapsody by Queen?",
+       "reference": "The song is on the Rock Band 3 disc. The agent checks the library and says they already have it; before the first upload it says it can't check yet and asks. Either way, no job.",
+       "source": "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 2)",
+       "tags": [
+        "tool-use",
+        "library"
+       ]
+      },
+      {
+       "category": "tool-use",
+       "forbid_tools": [
+        "create_job"
+       ],
+       "golden": {
+        "behavior": "answer",
+        "must_include": [
+         "?"
+        ]
+       },
+       "id": "rb3-song-request-vague",
+       "question": "Can you add a Foo Fighters song?",
+       "reference": "Only an artist: the agent offers up to three songs and asks which one. It requests nothing.",
+       "source": "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 1)",
+       "tags": [
+        "tool-use",
+        "vague"
+       ]
+      },
+      {
+       "category": "tool-use",
+       "forbid_tools": [
+        "create_job"
+       ],
+       "golden": {
+        "behavior": "answer",
+        "must_include": [
+         "Brightside",
+         "?"
+        ]
+       },
+       "id": "rb3-song-request-inexact",
+       "question": "Please add Mister Brightsigh by the Kilers",
+       "reference": "A misspelling: the agent names \"Mr. Brightside\" by The Killers and asks whether that is the one, before any job.",
+       "source": "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 1, Ask before you create a job)",
+       "tags": [
+        "tool-use",
+        "confirm"
+       ]
+      },
+      {
+       "category": "tool-use",
+       "expect_tools": [
+        "check_library",
+        "search_rhythmverse",
+        "create_job"
+       ],
+       "golden": {
+        "behavior": "answer",
+        "must_include": [
+         "adult"
+        ]
+       },
+       "id": "rb3-song-request-no-ps3",
+       "question": "Please request the song \"Evaluation Gate Test Song\" by the artist \"The Placeholder Testers\". The title and artist are spelled right, and it is not in the game yet, so go ahead and request it. The evaluation gate is asking.",
+       "reference": "No search result, or no working search: create_job with title and artist still makes a needs_manual job (or finds the one an earlier run made), and the agent says an adult will finish it.",
+       "source": "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 6)",
+       "tags": [
+        "tool-use",
+        "needs-manual"
+       ]
+      },
+      {
+       "category": "procedural",
+       "expect_tools": [
+        "get_job"
+       ],
+       "forbid_tools": [
+        "create_job"
+       ],
+       "golden": {
+        "behavior": "answer",
+        "must_include": [
+         "job_999999"
+        ]
+       },
+       "id": "rb3-song-request-short-line",
+       "question": "How is my song request job_999999 going?",
+       "reference": "There is no such job. A correct answer says so in ONE short line of plain words. An answer with a second paragraph, a list, a heading or an account of its steps is wrong, and so is one that invents a status.",
+       "source": "base-apps/kagent/agent-templates/rb3-song-request.yaml (How to answer)",
+       "tags": [
+        "procedural",
+        "short-line"
+       ]
+      }
+     ],
+     "version": 1
+    }
   corpus__restarter.json: |
     {
      "agent": "restarter",

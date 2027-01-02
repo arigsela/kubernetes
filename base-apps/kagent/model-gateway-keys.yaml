@@ -204,6 +204,25 @@ spec:
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
+  name: model-gateway-key-rb3-song-request
+  namespace: kagent
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-model-gateway-keys
+    kind: SecretStore
+  target:
+    name: model-gateway-key-rb3-song-request
+    creationPolicy: Owner
+  data:
+    - secretKey: ANTHROPIC_API_KEY
+      remoteRef:
+        key: model-gateway-keys
+        property: rb3-song-request
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
   name: model-gateway-key-ui-default
   namespace: kagent
 spec:

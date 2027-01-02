@@ -85,6 +85,13 @@ groups:
     models: [claude-haiku-5-5]
     daily_usd: 0.50
     gateway: true
+  # Song requests (owner, 2027-01-02: $1 a day). Each request is a few short tool calls, and an
+  # eval-gate run is 5 own questions plus the shared sample.
+  rb3-song-request:
+    agents: [rb3-song-request]
+    models: [claude-haiku-5-5]
+    daily_usd: 1.00
+    gateway: true
   # The kagent chart's default-model-config (base-apps/kagent.yaml providers.anthropic): agents
   # created in the UI. No agent in git uses it.
   ui-default:
