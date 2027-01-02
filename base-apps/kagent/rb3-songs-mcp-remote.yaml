@@ -1,6 +1,5 @@
-# Registers the song request tools (base-apps/rb3-songs, its own namespace) so rb3-song-request can bind them.
-# timeout 300s matches the adapter's backendRequestTimeout: a search takes 5-15 s and can pass two
-# minutes when searches queue. terminateOnClose: each open session is a Python process in the pod.
+# The song request tools (base-apps/rb3-songs). timeout matches the adapter's 300s: searches queue, and one
+# can pass two minutes. terminateOnClose: each open session is a Python process in that pod.
 apiVersion: api.kagent.dev/v1alpha3
 kind: RemoteMCPServer
 metadata:

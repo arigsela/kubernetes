@@ -1,6 +1,5 @@
-# rule 2b: create_job is `propose` only when bound from rb3-songs (§V.115): another server
-# could start anything under that name, ungated. Every tool here is classified and allowed for
-# the class, so the pin is the one rule this breaks.
+# rule 2b: create_job is `propose` only when bound from rb3-songs (§V.115). Every tool here is
+# classified and allowed for the class, so the pin is the one rule this breaks.
 apiVersion: api.kagent.dev/v1alpha3
 kind: AgentTemplate
 metadata:
