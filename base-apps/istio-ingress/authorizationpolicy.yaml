@@ -40,7 +40,7 @@ metadata:
     # SOURCE OF TRUTH for which of the four /32s below is the home WAN address.
     #
     # This file allow-lists four addresses per rule (the backstage rule has a
-    # fifth, 104.28.177.81; rb3-songs has the home one alone); only this one rotates when
+    # fifth, 104.28.177.81); only this one rotates when
     # the ISP reassigns it. base-apps/wan-ip-monitor replaces exactly the string
     # named here and moves this annotation in the same commit, so it can never
     # guess wrong and clobber one of the three remote addresses.
