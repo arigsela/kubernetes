@@ -183,7 +183,7 @@ def test_an_eu_file_is_never_queued(store, name):
     store.save_candidates([candidate(1, file_name=name or recorded_eu_name())])
     job = store.create_job(candidate_id="rv-1")["job"]
     assert (job["status"], job["link"]) == ("needs_manual", "https://rhythmverse.co/song/1")
-    for part in ("EU version", "Song 1", "Mad Season", job["link"]):
+    for part in ("EU version", "Song 1", "Mad Season", "The EU file's page is " + job["link"]):
         assert part in job["message"]
     assert store.claim() is None
 
@@ -199,7 +199,9 @@ def test_a_file_not_marked_eu_only_is_queued(store, name):
     ("Us and Them", "Pink Floyd", "Us-and-Them-EU.pkg", "needs_manual"),
     ("Us and Them", "Pink Floyd", "Us-and-Them-US.pkg", "queued"),
     ("Eu Te Amo", "Somebody", "Eu-Te-Amo.pkg", "queued"),
-    ("Eu Te Amo", "Somebody", "Eu-Te-Amo-EU.pkg", "needs_manual")])
+    ("Eu Te Amo", "Somebody", "Eu-Te-Amo-EU.pkg", "needs_manual"),
+    ("Live (EU)", "NonEntity", "NonEntity-Live-RB3DX-EU-1.0.pkg", "needs_manual"),
+    ("Live [RB3DX EU]", "NonEntity", "Live-EU.pkg", "needs_manual")])
 def test_a_word_of_the_song_is_not_a_region(store, title, artist, name, status):
     store.save_candidates([candidate(1, title=title, artist=artist, file_name=name)])
     assert store.create_job(candidate_id="rv-1")["job"]["status"] == status
