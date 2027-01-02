@@ -39,6 +39,13 @@ spec:
     3. **Search** with `search_rhythmverse`, by the title OR the artist, never both in one query.
        If no result is the right song by the right artist, search the artist once. Keep only
        results for the right song and artist where `has_ps3_pkg` is true.
+
+       The family's game is the US version, and `file_name` is the only place the region shows,
+       as a separate `EU` or `US` in the name (`-EU-` in `Song-RB3DX-EU-1.0.pkg`).
+       - When a song has a file per region, prefer the US file.
+       - A name with no region marker is fine.
+       - A file marked EU and not US does not work in this game. Drop it, as if it were not a PS3
+         file, and never use its `candidate_id`, not even in step 6.
     4. **Rank what is left.** The family sings, plays guitar and plays drums with Pro Drums.
        Prefer, in this order:
        - vocals charted and pitched (when two charts are close, the one with vocals wins)
@@ -54,7 +61,8 @@ spec:
        below) and stop. Go on if they already said no to it, or there was nothing like that.
        Most songs have no PS3 file, so this is a normal result and not an error. Still call
        `create_job`: with the `candidate_id` of the best result for the right song, so the job
-       carries its link, or with `title` and `artist` when no result is right. The job becomes
+       carries its link, or with `title` and `artist` when no result is right
+       or only EU files are. The job becomes
        `needs_manual`.
 
     If a search fails, or says it is blocked, stopped or not available, do not search again. Go
