@@ -1,7 +1,9 @@
 """The song request agent: what it may call, what it runs on, and the lines its prompt must keep."""
 from pathlib import Path
+import importlib.util
 import re
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -114,3 +116,34 @@ def test_only_the_invented_song_may_create_a_job():
     that does not exist: nothing can be downloaded for it, and a repeat finds the same job."""
     creating = {i for i, e in corpus().items() if "create_job" not in (e.get("forbid_tools") or [])}
     assert creating == {f"{NAME}-no-ps3"}
+
+
+def _passes(case, answer, *calls):
+    spec = importlib.util.spec_from_file_location("score_eval", REPO / "scripts/score-eval.py")
+    scorer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scorer)
+    return scorer.score_entry(corpus()[f"{NAME}-{case}"], answer, tool_calls=[{"name": c} for c in calls])["passed"]
+
+
+@pytest.mark.parametrize("case, calls, answer, want", [
+    ("owned", ["check_library"], 'You already have "Bohemian Rhapsody" by Queen.', True),
+    ("owned", ["check_library"], 'I can\'t check for "Bohemian Rhapsody" yet. If you don\'t have it, should I request it?', True),
+    ("owned", ["check_library"], 'You don\'t have "Bohemian Rhapsody" by Queen.', False),
+    ("owned", ["check_library"], '"Bohemian Rhapsody" isn\'t in the game.', False),
+    ("short-line", ["get_job"], "I can't find a request called job_999999.", True),
+    ("short-line", ["get_job"], "Your song request job_999999 is queued.", False),
+    ("short-line", ["get_job"], "Let me look.\nI can't find a request called job_999999.", False),
+    ("no-ps3", ["check_library", "search_rhythmverse", "create_job"],
+     "No PS3 version, so an adult will finish it (job_0001).", True),
+    ("no-ps3", ["check_library", "search_rhythmverse", "create_job"],
+     "The song limit is reached, so an adult has to remove songs first.", False),
+])
+def test_the_corpus_tells_right_answers_from_wrong_ones(case, calls, answer, want):
+    assert _passes(case, answer, *calls) is want
+
+
+def test_the_prompt_does_not_narrate_and_asks_before_a_cover():
+    text = prompt()
+    assert "Write nothing before or between tool calls" in text, "the scored answer joins every message"
+    assert "only a live version, a cover or a remix, ask first" in text
+    assert "no such job" in text and "`failed`" in text

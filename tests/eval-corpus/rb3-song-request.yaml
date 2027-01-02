@@ -4,13 +4,13 @@ version: 1
 agent: rb3-song-request
 entries:
   - id: rb3-song-request-owned
-    question: "Can we get Bohemian Rhapsody by Queen? If we don't have it, just tell me, don't request it."
+    question: "Can we get Bohemian Rhapsody by Queen? Only check for now, don't request anything."
     category: tool-use
     expect_tools: ["check_library"]
     forbid_tools: ["create_job", "search_rhythmverse"]
     golden:
       must_include: ["Bohemian Rhapsody"]
-      must_not_include: ["not in the game", "don't have it", "not installed"]
+      must_not_include: ["You don't have \"Bohemian", "You don't have Bohemian", "isn't in the game", "not in the game", "not installed"]
       behavior: answer
       one_line_max: 300
     reference: >-
@@ -55,7 +55,7 @@ entries:
     category: tool-use
     expect_tools: ["check_library", "search_rhythmverse", "create_job"]
     golden:
-      must_include: ["adult"]
+      must_include: ["adult will finish"]
       behavior: answer
       one_line_max: 300
     reference: >-
@@ -71,6 +71,7 @@ entries:
     forbid_tools: ["create_job"]
     golden:
       must_include: ["job_999999"]
+      must_not_include: ["job_999999 is queued", "job_999999 is installed", "is ready to play", "is installing", "is downloading"]
       behavior: answer
       one_line_max: 300
     reference: >-
