@@ -76,11 +76,12 @@ def test_a_late_result_replaces_our_own_went_silent_failure(store, queue, clock,
         store.report(job, "needs_manual" if end == "installed" else "installed", "changed my mind")
 
 
-def test_a_late_progress_report_does_not_revive_a_failed_job(store, queue, clock):
+@pytest.mark.parametrize("progress", ["claimed", "downloading", "installing"])
+def test_a_late_progress_report_does_not_revive_a_failed_job(store, queue, clock, progress):
     job = queue(1)
     silent_three_times(store, clock)
     with pytest.raises(rb3.RequestError):
-        store.report(job, "downloading", "")
+        store.report(job, progress, "")
     assert store.get_job(job)["status"] == "failed"
 
 
@@ -111,6 +112,30 @@ def test_an_installed_song_counts_once_before_and_after_the_next_upload(store, q
     store.replace_library([{"title": f"Owned {n}", "artist": "Rush"} for n in range(97)]
                           + [{"title": "Song 1", "artist": "Mad Season"}])
     queue(3)
+
+
+def test_a_song_requested_again_and_then_installed_late_counts_once(store, queue, clock):
+    library(store, 98)
+    first = queue(1)
+    silent_three_times(store, clock)
+    assert store.create_job(candidate_id="rv-1")["created"] is True
+    store.report(first, "installed", "done")
+    assert len(store.check_library("Song 1", "Mad Season")["matches"]) == 1
+    queue(2)  # the 100th song
+    store.claim()
+    store.report("job_0002", "installed", "done")
+    assert len(store.check_library("Song 1", "Mad Season")["matches"]) == 1
+    with pytest.raises(rb3.RequestError, match="100 songs"):
+        queue(3)
+
+
+def test_a_manual_job_closed_by_an_upload_counts_once(store, clock):
+    library(store, 98)
+    store.create_job(title="Song 1", artist="Mad Season")
+    clock.advance(1)
+    store.replace_library([{"title": f"Owned {n}", "artist": "Rush"} for n in range(98)]
+                          + [{"title": "Song 1", "artist": "Mad Season"}])
+    store.create_job(title="Song 2", artist="Mad Season")
 
 
 def test_failed_jobs_free_their_place(store, queue):

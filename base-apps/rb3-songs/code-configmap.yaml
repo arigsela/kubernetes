@@ -71,7 +71,7 @@ data:
       title TEXT NOT NULL, artist TEXT NOT NULL, title_key TEXT NOT NULL, artist_key TEXT NOT NULL,
       candidate_id TEXT, source_page TEXT NOT NULL, download_url TEXT NOT NULL, format TEXT NOT NULL,
       requested_by TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-      gave_up INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', installed_as TEXT,
+      ended_by TEXT, message TEXT NOT NULL DEFAULT '', installed_as TEXT,
       created_at REAL NOT NULL, updated_at REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS library (
       title TEXT NOT NULL, artist TEXT NOT NULL, pack TEXT NOT NULL, title_key TEXT NOT NULL, artist_key TEXT NOT NULL);
@@ -115,10 +115,11 @@ data:
         """What two spellings of one name share: no case, Latin accents, punctuation or spaces.
 
         An equal key means "installed" and create_job then refuses the song, so this errs towards different:
-        other scripts keep their marks, symbols stay (1+1), and so do gaps between numbers (I-V, 1 2).
+        other scripts keep their marks, symbols stay (1+1, C#), and so do gaps between numbers (I-V, 1 2).
         Only an artist loses a leading "the".
         """
         plain = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", value.casefold()).replace("&", " and ")  # 10,000
+        plain = plain.replace("♯", "#")
         words, base = [], ""
         for word in unicodedata.normalize("NFKD", plain).split():
             pieces = [""]
@@ -126,7 +127,7 @@ data:
                 kind = unicodedata.category(char)
                 if kind[0] == "M" and base.isascii():
                     continue
-                if kind[0] in "LNM" or (kind[0] == "S" and kind != "Sk"):
+                if kind[0] in "LNM" or char in "#%" or (kind[0] == "S" and kind != "Sk"):
                     pieces[-1] += char
                     base = char if kind[0] != "M" else base
                 else:
@@ -212,8 +213,8 @@ data:
                                                  "song. Check the worker there, then request the song again.")
                 else:
                     status, message = "queued", "The gaming PC went silent; waiting for it to try again."
-                db.execute("UPDATE jobs SET status = ?, message = ?, gave_up = ?, updated_at = ? WHERE seq = ?",
-                           (status, message, status == "failed", self.clock(), row["seq"]))
+                db.execute("UPDATE jobs SET status = ?, message = ?, ended_by = ?, updated_at = ? WHERE seq = ?",
+                           (status, message, "silence" if status == "failed" else None, self.clock(), row["seq"]))
                 log("silent", job=job_id(row["seq"]), status=status, attempts=row["attempts"])
 
         # ---- the worker's side
@@ -244,7 +245,9 @@ data:
                 now = row["status"]
                 if now == "queued" and row["attempts"]:
                     now = "claimed"  # a late report: requeued for silence and not claimed again yet
-                if row["gave_up"] and status in FINAL:
+                if row["ended_by"] == "library" and status == "needs_manual":
+                    return self._public(row)  # its own last report again, after an upload closed the job
+                if row["ended_by"] == "silence" and status in FINAL:
                     now = "installing"  # we called it failed for silence; the worker's own result replaces that
                 if now in FINAL and status == now:
                     return self._public(row)
@@ -252,7 +255,7 @@ data:
                     status in ACTIVE and ACTIVE.index(status) >= ACTIVE.index(now)))
                 if not forward:
                     raise RequestError(f"{job} is {row['status']}; it cannot become {status}", 409)
-                db.execute("UPDATE jobs SET status = ?, message = ?, installed_as = ?, gave_up = 0, updated_at = ? WHERE seq = ?",
+                db.execute("UPDATE jobs SET status = ?, message = ?, installed_as = ?, ended_by = NULL, updated_at = ? WHERE seq = ?",
                            (status, message, installed_as, self.clock(), seq))
                 row = db.execute("SELECT * FROM jobs WHERE seq = ?", (seq,)).fetchone()
             log("status", job=job, status=status)
@@ -275,7 +278,8 @@ data:
                 db.executemany("INSERT INTO library VALUES (?, ?, ?, ?, ?)", rows)
                 db.execute("INSERT OR REPLACE INTO meta VALUES ('library_uploaded_at', ?)", (now,))
                 # An adult finished these by hand; the same timestamp keeps the limit from counting them twice.
-                db.execute("UPDATE jobs SET status = 'installed', message = 'Found in the song list.', updated_at = ?"
+                db.execute("UPDATE jobs SET status = 'installed', message = 'Found in the song list.',"
+                           " ended_by = 'library', updated_at = ?"
                            " WHERE status = 'needs_manual' AND EXISTS (SELECT 1 FROM library WHERE"
                            " library.title_key = jobs.title_key AND library.artist_key = jobs.artist_key)", (now,))
             log("library", songs=len(rows))
@@ -302,7 +306,8 @@ data:
         def _check_limit(self, db) -> None:
             """Count the library, what was installed since its upload, and what is on its way."""
             count = db.execute(
-                "SELECT (SELECT count(*) FROM library) + (SELECT count(*) FROM jobs WHERE status IN"
+                "SELECT (SELECT count(*) FROM library) + (SELECT count(DISTINCT title_key || char(0) || artist_key)"
+                " FROM jobs WHERE status IN"
                 " ('queued', 'claimed', 'downloading', 'installing') OR (status = 'installed' AND updated_at > ?))",
                 (self._uploaded_at(db) or 0,)).fetchone()[0]
             if count >= self.song_limit:
@@ -314,7 +319,8 @@ data:
             """Everything installed: the last upload, plus what the worker installed since."""
             return db.execute(
                 "SELECT title, artist, pack, title_key, artist_key FROM library UNION ALL"
-                " SELECT title, artist, '', title_key, artist_key FROM jobs WHERE status = 'installed' AND updated_at > ?",
+                " SELECT title, artist, '', title_key, artist_key FROM jobs WHERE status = 'installed' AND updated_at > ?"
+                " GROUP BY title_key, artist_key",
                 (self._uploaded_at(db) or 0,)).fetchall()
 
         def check_library(self, title, artist) -> dict:

@@ -104,6 +104,17 @@ def test_invalid_status_changes_are_409_and_change_nothing(api, queue, store, re
     assert store.get_job(job) == before
 
 
+def test_repeating_needs_manual_is_safe_after_the_library_closed_the_job(api, queue, store):
+    job = queue(1)
+    api("POST", "/worker/jobs/claim")
+    body = {"status": "needs_manual", "message": "Mega asks for a sign-in"}
+    assert api("POST", f"/worker/jobs/{job}/status", body)[0] == 200
+    api("PUT", "/worker/library", {"songs": [{"title": "Song 1", "artist": "Mad Season", "pack": ""}]})
+    assert api("POST", f"/worker/jobs/{job}/status", body)[0] == 200
+    assert store.get_job(job)["status"] == "installed"
+    assert api("POST", f"/worker/jobs/{job}/status", {"status": "failed", "message": "x"})[0] == 409
+
+
 def test_a_long_message_is_cut_not_refused(api, queue, store):
     """Refusing it would lose the worker's real error and end as a false "went silent"."""
     job = queue(1)
