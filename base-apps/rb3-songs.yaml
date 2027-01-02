@@ -1,0 +1,27 @@
+---
+# Song requests for Rock Band 3 Deluxe on the gaming PC (§T.156, base-apps/rb3-songs/docs.md).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  name: rb3-songs
+  namespace: argo-cd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/arigsela/kubernetes
+    targetRevision: main
+    path: base-apps/rb3-songs
+    directory:
+      # The agent-docs contract: these two are not Kubernetes manifests.
+      exclude: '{catalog-info.yaml,mkdocs.yml}'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rb3-songs
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,78 @@
+---
+# The namespace is not in the mesh, so these ports are the pod's real ones (no HBONE).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rb3-songs
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+spec:
+  podSelector:
+    matchLabels:
+      app: rb3-songs
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # The worker API, from the ingress Gateway.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-ingress
+      ports:
+        - port: 8080
+          protocol: TCP
+    # The tools: an agent's calls leave Substrate through atenet-egress, and the kagent
+    # controller lists the tools.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ate-system
+          podSelector:
+            matchLabels:
+              app: atenet-egress
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kagent
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kagent
+              app.kubernetes.io/component: controller
+      ports:
+        - port: 3000
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: logging
+          podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - port: 15020
+          protocol: TCP
+  # DNS and traces only. Searching RhythmVerse will need HTTPS added here.
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tracing
+          podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - port: 4317
+          protocol: TCP

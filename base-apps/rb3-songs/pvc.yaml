@@ -1,0 +1,18 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rb3-songs-data
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+  annotations:
+    # local-path reclaims Delete, so a prune would destroy the job history (§V.19).
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: local-path

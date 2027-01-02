@@ -1,0 +1,50 @@
+---
+# agentgateway serves `rb3_songs.py mcp` (stdio) as Streamable HTTP on :3000/mcp, in the shape of
+# base-apps/kagent/taskboard-telemetry-mcp.yaml. It is read once at start (checksum/config).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rb3-songs-mcp
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+data:
+  local.yaml: |
+    binds:
+      - port: 3000
+        listeners:
+          - name: default
+            protocol: HTTP
+            routes:
+              - name: mcp
+                matches:
+                  - path:
+                      pathPrefix: /mcp
+                # A tool added to the script stays hidden until it is named here.
+                policies:
+                  mcpAuthorization:
+                    rules:
+                      - allow: >-
+                          mcp.tool.name in ["check_library", "create_job", "get_job", "list_jobs"]
+                backends:
+                  - weight: 100
+                    mcp:
+                      targets:
+                        - name: rb3-songs
+                          stdio:
+                            cmd: python3
+                            # No -I: it would hide modules mounted beside the script.
+                            args:
+                              - /opt/rb3-songs/rb3_songs.py
+                              - mcp
+    # disabled: agentgateway cannot store a generated key in a read-only ConfigMap.
+    config:
+      session:
+        key: disabled
+    frontendPolicies:
+      tracing:
+        host: otel-collector.tracing.svc.cluster.local:4317
+        protocol: grpc
+        randomSampling: "true"
+        resources:
+          service.name: '"rb3-songs-mcp"'

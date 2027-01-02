@@ -1,0 +1,170 @@
+---
+# One pod, never two: both containers write one SQLite file on a ReadWriteOnce volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rb3-songs
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rb3-songs
+  template:
+    metadata:
+      labels:
+        app: rb3-songs
+      annotations:
+        # Written by scripts/gen-rb3-songs-configmap.py, so a code change rolls the pod.
+        checksum/code: "a7ceb9aca37fdc904e4111d937a097c58ae29738aa3a5d8200a39928621bdfbe"
+        # sha256 of local.yaml in mcp-config.yaml; tests/rb3_songs prints the new value.
+        checksum/config: "93a0434ec74e1afe19587a67f27513e08d3fa227c4364cb35669e5214f1f5a49"
+        # agentgateway's metrics. Annotation only: a containerPort would be scraped twice.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "15020"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: rb3-songs
+      automountServiceAccountToken: false
+      # Python as PID 1 ignores SIGTERM, and every rollout waits for the old pod to end.
+      terminationGracePeriodSeconds: 5
+      nodeSelector:
+        node.kubernetes.io/workload: application
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: copy-binary
+          # The adapter image every tool server uses (images/agentgateway/); tests keep them equal.
+          image: 852893458518.dkr.ecr.us-east-2.amazonaws.com/agentgateway:v1.8.1@sha256:24a1a47a69f4098aaa782432a49cdbd58a79f28d649b9525e4568b4978ee673e
+          args: ["--copy-self", "/adapterbin/agentgateway"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: binary
+              mountPath: /adapterbin
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: worker
+          image: python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+          command: ["python3", "-u", "/opt/rb3-songs/rb3_songs.py", "worker"]
+          env:
+            - name: DB_PATH
+              value: /data/rb3-songs.db
+            - name: PORT
+              value: "8080"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: rb3-songs-worker
+                  key: worker-token
+          ports:
+            - name: http
+              containerPort: 8080
+          # /worker/health needs the token, and an httpGet probe cannot read a Secret.
+          # Only socket is imported: a full python start takes 1.4-2.2 s on these nodes.
+          readinessProbe:
+            exec:
+              command:
+                - python3
+                - -IS
+                - -c
+                - |
+                  import os, socket
+                  s = socket.create_connection(("127.0.0.1", int(os.environ["PORT"])), 5)
+                  s.sendall(f"GET /worker/health HTTP/1.0\r\nAuthorization: Bearer {os.environ['WORKER_TOKEN']}\r\n\r\n".encode())
+                  raise SystemExit(s.makefile("rb").readline().split()[1] != b"200")
+            periodSeconds: 30
+            timeoutSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: code
+              mountPath: /opt/rb3-songs
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          # Measured 2027-01-02: 33 MiB after an 8,000-song upload, 119 MiB peak at the 16 MiB cap.
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+        - name: mcp
+          image: python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+          command: ["/adapterbin/agentgateway"]
+          args: ["-f", "/config/local.yaml"]
+          # The python child inherits these.
+          env:
+            - name: DB_PATH
+              value: /data/rb3-songs.db
+            - name: SONG_LIMIT
+              value: "7500"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - name: mcp
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            periodSeconds: 30
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: binary
+              mountPath: /adapterbin
+              readOnly: true
+            - name: code
+              mountPath: /opt/rb3-songs
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          # One python child per open MCP session, about 30 MiB each, ended when the client closes
+          # the session. 512Mi holds agentgateway and about 14 sessions.
+          resources:
+            requests: {cpu: 20m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+      volumes:
+        - name: code
+          configMap:
+            name: rb3-songs-code
+        - name: config
+          configMap:
+            name: rb3-songs-mcp
+        - name: data
+          persistentVolumeClaim:
+            claimName: rb3-songs-data
+        - name: binary
+          emptyDir: {}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
