@@ -4,6 +4,7 @@
 One file, two processes that share one SQLite database:
 
     rb3_songs.py worker    # the HTTP API the Windows worker polls
+    rb3_songs.py mcp       # the agent's tools, MCP on stdio (agentgateway serves it over HTTP)
 
 The worker API is a contract shared word for word with the Windows worker's own document (plan
 docs/plans/rb3dx-song-requests-implementation-plan.md); change both together:
@@ -16,13 +17,18 @@ docs/plans/rb3dx-song-requests-implementation-plan.md); change both together:
 Every call sends `Authorization: Bearer <WORKER_TOKEN>`. Errors are JSON, {"error": "..."}: 400 bad
 body, 401 bad token, 404 unknown path or job, 409 a status change that is not allowed, 413 too large.
 
-Environment: DB_PATH (/data/rb3-songs.db), WORKER_TOKEN and PORT (8080) for `worker`.
+Environment: DB_PATH (/data/rb3-songs.db); WORKER_TOKEN and PORT (8080) for `worker`; SONG_LIMIT
+(7500) for `mcp`.
+
+A job's download URL comes from a stored search result, never from the model. A song without one
+becomes a needs_manual job, which the worker can never claim.
 
 Standard library only: it runs on a plain python image from a ConfigMap.
 """
 from __future__ import annotations
 
 import contextlib
+import difflib
 import hmac
 import json
 import os
@@ -38,6 +44,9 @@ MAX_BODY = 16 * 1024 * 1024
 MAX_TEXT = 2000
 SILENCE = 30 * 60  # seconds without a report before an active job is queued again
 MAX_ATTEMPTS = 3
+MAX_MATCHES = 3
+# UNCONFIRMED: the search page's address, to be confirmed from the RhythmVerse search work (plan 4.1).
+SEARCH_PAGE = "https://rhythmverse.co/search?q={query}"
 
 ACTIVE = ("claimed", "downloading", "installing")
 FINAL = ("installed", "needs_manual", "failed")
@@ -90,8 +99,18 @@ def text(value, name: str, *, required: bool = True, limit: int = MAX_TEXT) -> s
 
 
 def song_key(value: str) -> str:
-    """The form two spellings of one name share."""
-    return value.casefold().strip()
+    """The form two spellings of one name share: no case, accents, punctuation, spaces or leading "the"."""
+    plain = unicodedata.normalize("NFKD", value.casefold().replace("&", " and "))
+    words = [re.sub(r"[\W_]", "", word) for word in plain.split()]
+    words = [{"o": "of", "n": "and"}.get(word, word) for word in words if word]  # Child o' Mine, Guns N' Roses
+    if len(words) > 1 and words[0] == "the":
+        words = words[1:]
+    return "".join(words) or value.casefold().strip()
+
+
+def loose_key(title: str) -> str:
+    """song_key without bracketed notes such as (Live) or (2x Bass Pedal)."""
+    return song_key(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", title).strip() or title)
 
 
 def job_id(seq: int) -> str:
@@ -112,6 +131,14 @@ def web_url(value) -> str:
         return value if parts and parts.scheme == "https" and parts.hostname else ""
     except ValueError:
         return ""
+
+
+def manual_link(source_page, title: str, artist: str) -> str:
+    """The candidate's own RhythmVerse page, else a RhythmVerse search for the song."""
+    host = urllib.parse.urlsplit(web_url(source_page)).hostname or ""
+    if host == "rhythmverse.co" or host.endswith(".rhythmverse.co"):
+        return source_page
+    return SEARCH_PAGE.format(query=urllib.parse.quote(f"{artist} {title}", safe=""))
 
 
 class Store:
@@ -240,31 +267,65 @@ class Store:
                                f"{self.song_limit}, because Rock Band 3 Deluxe gets unstable near 8,000. An adult has "
                                "to remove songs or raise the limit first.", 409)
 
-    def check_library(self, title, artist) -> dict:
-        title, artist = text(title, "title"), text(artist, "artist")
-        with self._tx() as db:
-            row = db.execute("SELECT title, artist, pack FROM library WHERE title_key = ? AND artist_key = ?",
-                             (song_key(title), song_key(artist))).fetchone()
-        return {"status": "installed", "matches": [dict(row)]} if row else {"status": "not_installed", "matches": []}
+    def _songs(self, db) -> list:
+        """Everything installed: the last upload, plus what the worker installed since."""
+        return db.execute(
+            "SELECT title, artist, pack, title_key, artist_key FROM library UNION ALL"
+            " SELECT title, artist, '', title_key, artist_key FROM jobs WHERE status = 'installed' AND updated_at > ?",
+            (self._uploaded_at(db) or 0,)).fetchall()
 
-    def create_job(self, *, candidate_id, requested_by="family") -> dict:
-        candidate_id = text(candidate_id, "candidate_id")
-        requested_by = text(requested_by, "requested_by", limit=60)
+    def check_library(self, title, artist) -> dict:
+        """installed, possible_match (ask the person), not_installed, or unknown before the first upload."""
+        title, artist = text(title, "title", limit=200), text(artist, "artist", limit=200)
+        with self._tx() as db:
+            uploaded, songs = self._uploaded_at(db), self._songs(db)
+        key, by, loose = song_key(title), song_key(artist), loose_key(title)
+
+        def near(song) -> bool:
+            other = loose_key(song["title"])
+            return other == loose or (song["artist_key"] == by
+                                      and difflib.SequenceMatcher(None, other, loose).ratio() >= 0.85)
+
+        status = "installed"
+        found = [song for song in songs if (song["title_key"], song["artist_key"]) == (key, by)]
+        if not found:
+            status, found = "possible_match", [song for song in songs if near(song)]
+        if not found:
+            status = "not_installed" if uploaded else "unknown"
+        return {"status": status, "matches": [{k: song[k] for k in ("title", "artist", "pack")}
+                                              for song in found[:MAX_MATCHES]]}
+
+    def create_job(self, *, candidate_id=None, title=None, artist=None, requested_by=None) -> dict:
+        """Queue a stored candidate, or record a needs_manual job when there is nothing to download."""
+        requested_by = text(requested_by, "requested_by", required=False, limit=60) or "family"
         with self._tx() as db:
             self._recover(db)
-            row = db.execute("SELECT data FROM candidates WHERE candidate_id = ?", (candidate_id,)).fetchone()
-            if row is None:
-                raise RequestError(f"no candidate {candidate_id!r}: search again and use an id from the results", 404)
-            found = json.loads(row["data"])
-            title, artist = text(found.get("title"), "title"), text(found.get("artist"), "artist")
+            found = {"title": title, "artist": artist}
+            if candidate_id is not None:
+                candidate_id = text(candidate_id, "candidate_id")
+                row = db.execute("SELECT data FROM candidates WHERE candidate_id = ?", (candidate_id,)).fetchone()
+                if row is None:
+                    raise RequestError(f"no candidate {candidate_id!r}: use an id from a search result", 404)
+                found = json.loads(row["data"])
+            title, artist = text(found.get("title"), "title", limit=200), text(found.get("artist"), "artist", limit=200)
+            keys = song_key(title), song_key(artist)
+            if any((song["title_key"], song["artist_key"]) == keys for song in self._songs(db)):
+                return {"created": False, "reason": "already_installed", "job": None}
             url = web_url(found.get("download_url")) if found.get("has_ps3_pkg") is True else ""
-            status = "queued" if url else "needs_manual"
+            for row in db.execute("SELECT * FROM jobs WHERE title_key = ? AND artist_key = ? AND status NOT IN"
+                                  " ('installed', 'failed') ORDER BY seq DESC", keys):
+                if row["status"] != "needs_manual" or not url or row["candidate_id"] == candidate_id:
+                    return {"created": False, "reason": "already_requested", "job": self._public(row)}
             self._check_limit(db)
+            link, now = manual_link(found.get("source_page"), title, artist), self.clock()
+            status, message = "queued", ""
+            if not url:
+                status, message = "needs_manual", f"No PS3 .pkg download to install. An adult can finish it here: {link}"
             seq = db.execute(
                 "INSERT INTO jobs (title, artist, title_key, artist_key, candidate_id, source_page, download_url,"
-                " format, requested_by, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (title, artist, song_key(title), song_key(artist), candidate_id, web_url(found.get("source_page")),
-                 url, "ps3_pkg" if url else "", requested_by, status, self.clock(), self.clock())).lastrowid
+                " format, requested_by, status, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (title, artist, *keys, candidate_id, link, url, "ps3_pkg" if url else "", requested_by, status,
+                 message, now, now)).lastrowid
             row = db.execute("SELECT * FROM jobs WHERE seq = ?", (seq,)).fetchone()
         log("created", job=job_id(seq), status=status)
         return {"created": True, "job": self._public(row)}
@@ -388,15 +449,124 @@ def make_server(store: Store, token: str, port: int, host: str = "0.0.0.0") -> T
     return Server((host, port), Handler)
 
 
+# ---------------------------------------------------------------------------- the agent's tools
+
+PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+
+def _tool(name: str, description: str, properties: dict, required: list[str], read_only: bool = True) -> dict:
+    return {"name": name, "description": description,
+            "inputSchema": {"type": "object", "properties": properties, "required": required,
+                            "additionalProperties": False},
+            "annotations": {"readOnlyHint": read_only, "destructiveHint": False, "openWorldHint": False}}
+
+
+def _string(description: str, **more) -> dict:
+    return {"type": "string", "description": description, **more}
+
+
+TOOLS = [
+    _tool("check_library",
+          "Is this song already in the game? status: installed; possible_match (close names, ask the person which "
+          "they mean); not_installed; unknown (the gaming PC has not sent its song list yet, so do not say the song "
+          "is missing).",
+          {"title": _string("Song title", maxLength=200), "artist": _string("Artist", maxLength=200)},
+          ["title", "artist"]),
+    _tool("create_job",
+          "Request one song. Give candidate_id from a search result to have it installed. Without a candidate, give "
+          "title and artist: the job becomes needs_manual with a RhythmVerse link, and an adult finishes it. An "
+          "installed song, or one already requested, gets no second job (created: false, with the reason).",
+          {"candidate_id": _string("candidate_id of a search result"),
+           "title": _string("Song title, only without a candidate_id", maxLength=200),
+           "artist": _string("Artist, only without a candidate_id", maxLength=200),
+           "requested_by": _string("Who asked, if they said", maxLength=60)},
+          [], read_only=False),
+    _tool("get_job", "One job's status and message.", {"id": _string("Job id, such as job_0142")}, ["id"]),
+    _tool("list_jobs", "The 20 newest jobs, and how many there are in all.",
+          {"status": _string("Only jobs with this status", enum=list(STATUSES))}, []),
+]
+
+
+class McpServer:
+    """MCP on stdio: newline-delimited JSON-RPC 2.0, one message at a time."""
+
+    def __init__(self, store: Store, out=None):
+        self.out = out or sys.stdout
+        self.calls = {"check_library": store.check_library, "create_job": store.create_job,
+                      "get_job": lambda id: store.get_job(id), "list_jobs": store.list_jobs}
+
+    def _call(self, name: str, args) -> tuple[bool, str]:
+        """(is it an error, the text for the model)"""
+        tool = next((t for t in TOOLS if t["name"] == name), None)
+        args = {} if args is None else args
+        if tool is None or not isinstance(args, dict):
+            return True, f"no tool {name!r}" if tool is None else "arguments must be an object"
+        schema = tool["inputSchema"]
+        unknown, missing = set(args) - set(schema["properties"]), set(schema["required"]) - set(args)
+        if unknown or missing:
+            return True, "; ".join(f"{what}: {', '.join(sorted(names))}" for what, names in
+                                   (("unknown arguments", unknown), ("missing arguments", missing)) if names)
+        try:
+            return False, json.dumps(self.calls[name](**args), ensure_ascii=False)
+        except RequestError as err:
+            return True, str(err)
+        except Exception as err:  # a bug or a locked database must not end the session
+            log("error", tool=name, error=repr(err))
+            return True, f"internal error: {type(err).__name__}"
+
+    def handle(self, msg) -> dict | None:
+        if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
+            return self._error(msg.get("id") if isinstance(msg, dict) else None, -32600, "invalid request")
+        if "id" not in msg or "method" not in msg:
+            return None  # a notification, or an answer to nothing we asked
+        method, params = msg["method"], msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        if method == "initialize":
+            asked = params.get("protocolVersion")
+            result = {"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
+                      "capabilities": {"tools": {}}, "serverInfo": {"name": "rb3-songs", "version": "0.1.0"}}
+        elif method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": TOOLS}
+        elif method == "tools/call":
+            if not isinstance(params.get("name"), str):
+                return self._error(msg["id"], -32602, "tools/call needs params.name")
+            failed, answer = self._call(params["name"], params.get("arguments"))
+            result = {"content": [{"type": "text", "text": answer}], "isError": failed}
+        else:
+            return self._error(msg["id"], -32601, f"method not found: {method}")
+        return {"jsonrpc": "2.0", "id": msg["id"], "result": result}
+
+    @staticmethod
+    def _error(mid, code: int, message: str) -> dict:
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
+
+    def serve(self, lines) -> None:
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                reply = self.handle(json.loads(line))
+            except (ValueError, RecursionError):
+                reply = self._error(None, -32700, "parse error")
+            if reply is not None:
+                self.out.write(json.dumps(reply) + "\n")
+                self.out.flush()
+
+
 def main(argv: list[str]) -> int:
-    store = Store(os.environ.get("DB_PATH", "/data/rb3-songs.db"))
-    if argv == ["worker"]:
-        server = make_server(store, os.environ.get("WORKER_TOKEN", ""), int(os.environ.get("PORT", "8080")))
-        log("listening", port=server.server_port)
-        server.serve_forever()
+    if argv not in (["worker"], ["mcp"]):
+        print("usage: rb3_songs.py worker|mcp", file=sys.stderr)
+        return 2
+    store = Store(os.environ.get("DB_PATH", "/data/rb3-songs.db"), song_limit=int(os.environ.get("SONG_LIMIT", "7500")))
+    if argv == ["mcp"]:
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+        McpServer(store).serve(sys.stdin)
         return 0
-    print("usage: rb3_songs.py worker", file=sys.stderr)
-    return 2
+    server = make_server(store, os.environ.get("WORKER_TOKEN", ""), int(os.environ.get("PORT", "8080")))
+    log("listening", port=server.server_port)
+    server.serve_forever()
+    return 0
 
 
 if __name__ == "__main__":
