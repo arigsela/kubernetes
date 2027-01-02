@@ -1,0 +1,13 @@
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: rb3-songs-tls
+  namespace: rb3-songs
+spec:
+  secretName: rb3-songs-tls
+  dnsNames:
+    - rb3-songs.arigsela.com
+  issuerRef:
+    name: letsencrypt-route53
+    kind: ClusterIssuer

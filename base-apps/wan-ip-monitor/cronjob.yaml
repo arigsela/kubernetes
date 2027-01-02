@@ -120,8 +120,8 @@ spec:
                 # point at the WAN address - 21 at first, then 20 after
                 # oncall-crewai.arigsela.com came out when that app was
                 # removed, 21 again after jupyter.arigsela.com was added, 22
-                # after agent-audit.arigsela.com was added, now 23 with
-                # beacon.arigsela.com (beacon §T.16).
+                # after agent-audit.arigsela.com was added, 23 with
+                # beacon.arigsela.com (beacon §T.16), 26 now with rb3-songs (§T.156).
                 # oncall-crewai's Route 53 record may still exist; an entry
                 # here is only ever a claim of ownership, and a name absent
                 # from this list is simply left alone. Trailing dots are
@@ -150,6 +150,7 @@ spec:
                     n8n.arigsela.com,
                     oncall.arigsela.com,
                     overseerr.arigsela.com,
+                    rb3-songs.arigsela.com,
                     rollouts.arigsela.com,
                     vault.arigsela.com,
                     weather-kitchen.arigsela.com,
