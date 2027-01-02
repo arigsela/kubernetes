@@ -10,7 +10,7 @@ name: Terraform Apply (gated)
 # The gate is the `terraform-apply` GitHub Environment: configure it in
 # repo Settings > Environments with yourself as a Required reviewer. The job
 # below will pause until you approve the deployment before it posts the comment.
-# (Atlantis still enforces its own apply_requirements: [approved, mergeable].)
+# Atlantis accepts this bot for `apply` only (repoConfig in base-apps/atlantis.yaml).
 
 on:
   workflow_dispatch:

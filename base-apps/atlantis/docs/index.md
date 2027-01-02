@@ -6,7 +6,7 @@ app: atlantis
 catalog_entity: atlantis
 kind: docs
 namespace: atlantis
-last_reviewed: 2026-09-30
+last_reviewed: 2027-01-02
 status: stable
 tags: [terraform, opentofu, gitops, ci-cd]
 sources:
@@ -30,7 +30,7 @@ sources:
 ## What it is
 [Atlantis](https://www.runatlantis.io/) runs Terraform/OpenTofu `plan`/`apply`
 as PR comments/checks against `github.com/arigsela/kubernetes`
-(`orgAllowlist: github.com/arigsela/*`, `base-apps/atlantis.yaml`), covering
+(`orgAllowlist`, `base-apps/atlantis.yaml`), covering
 the one project in the repo-level `atlantis.yaml`: `asela-cluster`
 (`terraform/roots/asela-cluster`). It is the **only** way Terraform gets
 applied here: it holds the AWS credentials and cluster reachability that
@@ -72,8 +72,7 @@ from Vault through the `vault-backend` `SecretStore`
 sequence (also the header of `terraform/roots/asela-cluster/argocd.tf`):
 
 1. Open the PR. Atlantis autoplans when `**/*.tf`, `**/*.tfvars` or
-   `../../modules/**/*.tf` change (`atlantis.yaml`); the plan is saved as
-   `plan.tfplan`.
+   `../../modules/**/*.tf` change (`atlantis.yaml`) and the owner pushed them.
 2. Wait for `atlantis/plan: asela-cluster` to finish and read the plan.
 3. Run the **Terraform Apply (gated)** Action
    (`.github/workflows/terraform-apply.yaml`) with the PR number. It waits
@@ -87,10 +86,41 @@ sets `apply_requirements: [approved, mergeable]`, but it also lists
 `apply_requirements` in `allowed_overrides`, and the repo-level `atlantis.yaml`
 overrides it with `apply_requirements: []`. Branch protection wants an approving
 review the sole owner can't give, so "approved" and "mergeable" could never be
-satisfied. **The only enforced gate is the `terraform-apply` Environment on the
-Action.** A hand-typed `atlantis apply` comment skips that gate. What limits it
-in practice is who can comment on the repo (`atlantis.yaml` says as much). Re-add
-the requirements there if a second reviewer ever exists.
+satisfied. The gate is who asks (next section); the Action adds the
+`terraform-apply` Environment's review on top. Re-add the requirements there if
+a second reviewer ever exists.
+
+### Who can run a command
+The server-side `repoConfig` and `environment` values decide this, not the branch:
+
+| Who | `plan` | `apply` | `unlock` | Autoplan on push |
+|---|---|---|---|---|
+| The owner (`arigsela`) | yes | yes | yes | yes |
+| `github-actions[bot]` | no | yes | no | no |
+| Anyone else, other apps included | no | no | no | no |
+
+- **Two checks.** A pre-workflow hook refuses a command before Atlantis touches
+  the saved plan. The first step of the `asela` workflow checks again. Atlantis
+  reports an autoplan to the hook as `plan`, so the hook passes every `plan` on an
+  app's pull request, and every `plan` from `github-actions[bot]`, to that second
+  check. A `plan` refused there still discards the saved plan: plan again.
+- **The bot is every workflow in this repository**, not only the gated Action. It
+  can only apply a plan the owner made for the current commit.
+- **App pull requests.** One without Terraform stays green (`0/0 projects`). One
+  with Terraform gets a failed `atlantis/plan`; read it, then comment
+  `atlantis plan` yourself.
+- **Your click counts as your push.** Atlantis checks who caused the event, not who
+  wrote the commits. Read an app's Terraform change before you press "Ready for
+  review" or "Update branch" on it, because that plans it.
+- **Branches can't define workflows** (`allow_custom_workflows: false`). A branch
+  cut before this rule still has a `workflows:` block in its `atlantis.yaml`. Its
+  next `atlantis/plan` fails until it is rebased, with or without Terraform in it.
+- **Blocked arguments** (`ATLANTIS_BLOCKED_EXTRA_ARGS`): those after `--` that
+  change what is planned or show sensitive values. Put the change in the code.
+- **Why not Atlantis's team allow-list:** it looks up GitHub organization teams,
+  and this repository belongs to a personal account, so it would refuse everyone.
+- `tests/atlantis/` checks all of this on the deployed image. Run it on any
+  image, chart or `repoConfig` change.
 
 ## Network policy and exposure
 **Exposure:** `base-apps/atlantis/httproute.yaml` (HTTPRoute `atlantis` on the
@@ -126,7 +156,8 @@ cluster (`kubectl -n atlantis get pods --show-labels`) before relying on it. Tre
 ## Where config lives
 - Server/chart values (image, OpenTofu distribution, `repoConfig`, secret
   wiring, resources, volume, placement): `base-apps/atlantis.yaml`.
-- Repo-level project + apply requirements: `atlantis.yaml` (repo root).
+- Repo-level project + apply requirements: `atlantis.yaml` (repo root). The
+  workflow is server-side only.
 - Apply trigger/gate: `.github/workflows/terraform-apply.yaml` + the
   `terraform-apply` Environment (GitHub repo settings, not in git).
 - Config-only sync path (no `path:` change needed for chart upgrades):

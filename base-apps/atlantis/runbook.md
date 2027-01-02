@@ -6,7 +6,7 @@ app: atlantis
 catalog_entity: atlantis
 kind: runbook
 namespace: atlantis
-last_reviewed: 2026-09-30
+last_reviewed: 2027-01-02
 status: stable
 tags: [terraform, opentofu, gitops, ci-cd]
 sources:
@@ -42,9 +42,9 @@ downloading `terraform`.
 ### Symptom: plan is green but nothing applies
 Apply is **not** triggered by merge, and approval/mergeability are **not**
 required: the repo-level `atlantis.yaml` overrides the server-side
-`[approved, mergeable]` with `apply_requirements: []`. The only gate is the
-`terraform-apply` GitHub Environment on the **Terraform Apply (gated)** Action
-(`.github/workflows/terraform-apply.yaml`).
+`[approved, mergeable]` with `apply_requirements: []`. Only the owner's comment
+or the **Terraform Apply (gated)** Action (`.github/workflows/terraform-apply.yaml`)
+can apply; see "Who can run a command" in docs.md.
 - **Check:** is the PR still `OPEN`? Did someone run the Action (Actions tab),
   and is its run waiting on Environment approval? Did Atlantis reply to the
   `atlantis apply -p asela-cluster` comment it posted?
@@ -52,8 +52,30 @@ required: the repo-level `atlantis.yaml` overrides the server-side
   comment `atlantis apply -p asela-cluster` yourself. Then wait for
   `atlantis/apply: asela-cluster` to go green **before** merging.
 
+### Symptom: a comment says `... is not allowed to run plan`, or `... is not allowed to plan`
+Someone other than the owner asked, or pushed to a pull request with Terraform in
+it. The index autosync workflow does that too: it pushes `base-apps/index.md` as
+`github-actions[bot]`, and the autoplan covers the whole pull request.
+- **Check:** read the name in the message. It's the commenter or the pusher.
+- **Fix:** read the diff, then comment `atlantis plan` as the owner. That also
+  replaces the failed `atlantis/plan` status. Pull the bot's commit first if you
+  still have something to push.
+
+### Symptom: the owner is refused too, or Atlantis doesn't start after a `repoConfig` change
+Argo CD deploys Atlantis, so the fix doesn't need Atlantis.
+- **Check:** `kubectl -n atlantis logs atlantis-0` names a config error. A refusal
+  comment prints the name Atlantis saw.
+- **Fix:** open a PR that reverts or corrects `base-apps/atlantis.yaml` (and
+  `atlantis.yaml`, if it changed too) and merge it. Argo CD syncs it and the pod
+  restarts. A red `atlantis/plan` on that PR is expected.
+
+### Symptom: `repo config not allowed to define custom workflows`
+The branch's `atlantis.yaml` has a `workflows:` block. Branches cut before
+workflows moved to the server side still carry one.
+- **Fix:** rebase the branch on `main` and push once.
+
 ### Symptom: PR merged, but the change never reached AWS/the cluster
-Merged before apply. Atlantis dropped `plan.tfplan` and the locks when the PR
+Merged before apply. Atlantis dropped the saved plan and the locks when the PR
 closed, and the Apply Action refuses a non-`OPEN` PR
 (`PR #N is not OPEN (state=MERGED)`). No check reports anything, so the PR
 looks green and merged.

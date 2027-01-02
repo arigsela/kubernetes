@@ -271,6 +271,20 @@ jobs:
       - name: Run n8n bug-investigator tests
         run: python -m pytest tests/n8n_bug_investigator/ -q
 
+  # Runs the Atlantis image and settings we deploy against a fake GitHub (Docker, no network out).
+  atlantis-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+      - name: Install deps
+        run: pip install pytest==8.3.3 pyyaml==6.0.3
+      - name: Who can make Atlantis run
+        run: python -m pytest tests/atlantis/ -q
+
   istio-logging-validate:
     runs-on: ubuntu-latest
     steps:
