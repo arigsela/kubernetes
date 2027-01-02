@@ -1,6 +1,8 @@
 """How the client behaves towards the site: pacing, caching and stopping."""
 import http.server
+import io
 import threading
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -147,7 +149,19 @@ BLOCKS = {
     "html sent as json": (200, "application/json", b"  <!doctype html><p>Sign in</p>"),
     "json refusal": (200, "application/json",
                      b'{"status":"error","error":{"message":"Please log in to continue"}}'),
+    "accepted challenge": (202, HTML, b"<script src='challenge.js'></script>"),
+    "sign-in while unavailable": (503, HTML, b"<p>Please sign in</p>"),
+    "refusal outside error": (200, "application/json",
+                              b'{"status":"error","message":"Please log in"}'),
+    "refusal code": (200, "application/json", b'{"status":"error","error":{"code":401}}'),
+    "late refusal": (200, "application/json", b'{"status":"error","error":"'
+                     + b"x" * 400 + b' forbidden"}'),
 }
+BLOCKS.update({f"bare {code}": (code, "", b"") for code in (401, 403, 405, 406, 407, 429, 451)})
+BLOCKS.update({text: (200, "application/json",
+                      ('{"status":"error","error":{"message":"%s"}}' % text).encode())
+               for text in ("You are not authorized", "Please verify you are human",
+                            "Your IP has been banned", "Too many requests")})
 
 
 @pytest.mark.parametrize("answer", BLOCKS.values(), ids=BLOCKS.keys())
@@ -166,7 +180,12 @@ def test_a_block_stops_the_client_for_good(make, load, search, answer):
 
 @pytest.mark.parametrize("answer", [
     (502, HTML, b"<html>Bad gateway <a href='/login'>Log in</a></html>"),
-    (503, "text/plain", b"maintenance"), (404, HTML, b"<html>Not found</html>")])
+    (503, "text/plain", b"maintenance"), (404, HTML, b"<html>Not found</html>"),
+    (200, HTML, b""),
+    (200, "application/json", b'{"status":"error","error":"Too many connections"}'),
+    (200, "application/json", b'{"status":"error","error":"Error assigning rows"}'),
+    (200, "application/json",
+     b'{"status":"error","error":"SQLSTATE[HY000] Access denied for user"}')])
 def test_an_outage_is_not_a_block(make, load, search, answer):
     client, site = make(rb3ps3=answer)
     with pytest.raises(search.RhythmVerseError) as caught:
@@ -176,8 +195,14 @@ def test_an_outage_is_not_a_block(make, load, search, answer):
     assert client.search("a")
 
 
+def test_song_data_with_an_html_content_type_is_read(make, load):
+    import json
+    client, _ = make(rb3ps3=(200, HTML, json.dumps(load("ps3_list.json")).encode()))
+    assert len(client.search("a")) == 5
+
+
 @pytest.mark.parametrize("body", [
-    b"not json", b"[]", b'{"status":"success"}', b'{"status":"success","data":{"songs":7}}',
+    b"[" * 200000, b"not json", b"[]", b'{"status":"success"}', b'{"status":"success","data":{"songs":7}}',
     b'{"status":"error","error":{"message":"database"}}',
     b'{"status":"success","data":{"songs":[{"data":{}}]}}'])
 def test_an_unexpected_answer_is_an_error_not_an_empty_result(make, search, body):
@@ -227,6 +252,20 @@ def test_the_real_transport_posts_and_never_follows_a_redirect(search, server):
     assert seen[0][1]["User-Agent"] == "t" and seen[0][2] == b"a=1"
 
 
+@pytest.mark.parametrize("status", [403, 302])
+def test_a_refusal_survives_an_unreadable_body(search, monkeypatch, status):
+    class Broken(io.BytesIO):
+        def read(self, *args):
+            raise TimeoutError("read timed out")
+
+    def refuse(request, timeout):
+        assert timeout == search.TIMEOUT_SECONDS
+        raise urllib.error.HTTPError(request.full_url, status, "no", {}, Broken())
+
+    monkeypatch.setattr(search._opener, "open", refuse)
+    assert search.http_post("http://127.0.0.1/", b"", {}) == (status, "", b"")
+
+
 def test_an_oversized_answer_is_refused(search, server, monkeypatch):
     monkeypatch.setattr(search, "MAX_BYTES", 10)
     with pytest.raises(OSError):
@@ -238,3 +277,13 @@ def test_the_module_function_shares_one_client(search, load, clock, make, monkey
     monkeypatch.setattr(search, "_client", client)
     assert search.search_rhythmverse("a") == search.search_rhythmverse("a")
     assert len(site.calls) == 1
+
+
+def test_the_shared_client_is_created_once(search, load, make, monkeypatch):
+    client, _ = make(rb3ps3=load("ps3_list.json"))
+    made = []
+    monkeypatch.setattr(search, "_client", None)
+    monkeypatch.setattr(search, "RhythmVerse", lambda: made.append(1) or client)
+    search.search_rhythmverse("a")
+    search.search_rhythmverse("b")
+    assert made == [1]
