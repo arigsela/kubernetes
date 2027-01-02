@@ -241,7 +241,7 @@
       matchPackageNames: ['agentgateway/agentgateway'],
       groupName: 'mcp-adapter',
       prBodyNotes: [
-        '**Finish this PR by hand (§T.133).** Set `AGW_SHA256` in `scripts/build-agentgateway-image.sh` from the release\'s `agentgateway-linux-amd64.sha256`, read the release notes for `binds`/MCP changes, run `scripts/build-agentgateway-image.sh --push`, and pin the printed reference everywhere the adapter image is pinned: the five kagent MCP servers (`base-apps/kagent/{agent-docs,brave-search,implementer,taskboard-browser,taskboard-telemetry}-mcp.yaml`), `base-apps/model-gateway/deployment.yaml` and `base-apps/n8n/github-read-mcp.yaml` (`git grep` the old digest). CI fails until every pin matches the new version.',
+        '**Finish this PR by hand (§T.133).** Set `AGW_SHA256` in `scripts/build-agentgateway-image.sh` from the release\'s `agentgateway-linux-amd64.sha256`, read the release notes for `binds`/MCP changes, run `scripts/build-agentgateway-image.sh --push`, and pin the printed reference everywhere the adapter image is pinned: the five kagent MCP servers (`base-apps/kagent/{agent-docs,brave-search,implementer,taskboard-browser,taskboard-telemetry}-mcp.yaml`), `base-apps/model-gateway/deployment.yaml`, `base-apps/n8n/github-read-mcp.yaml` and `base-apps/rb3-songs/deployment.yaml` (`git grep` the old digest). CI fails until every pin matches the new version.',
       ],
     },
     {

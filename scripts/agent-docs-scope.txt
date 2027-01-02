@@ -32,3 +32,4 @@ hk-demo
 model-gateway
 alert-demo
 taskboard
+rb3-songs
