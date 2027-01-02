@@ -26,6 +26,7 @@ sources:
     resource: base-apps/kagent/agent-templates/restarter.yaml
     title: restarter AgentTemplate (class admin; one gated pod delete for the dispatcher's leak verdict)
   - base-apps/kagent/agent-templates/docs-checker.yaml
+  - base-apps/kagent/agent-templates/rb3-song-request.yaml
   - base-apps/kagent/agents/homelab-knowledge.yaml
   - base-apps/kagent/agents/k8s-reader.yaml
   - base-apps/kagent/agents/k8s-agent.yaml
@@ -35,6 +36,7 @@ sources:
   - base-apps/kagent/agents/implementer.yaml
   - base-apps/kagent/agents/restarter.yaml
   - base-apps/kagent/agents/docs-checker.yaml
+  - base-apps/kagent/agents/rb3-song-request.yaml
   - base-apps/kagent/harnesses/kagent-memory.yaml
   - base-apps/kagent/harnesses/kagent-stateless.yaml
   - base-apps/kagent/harnesses/kagent-chat.yaml
@@ -54,6 +56,7 @@ sources:
   - base-apps/kagent/implementer-mcp-remote.yaml
   - base-apps/kagent/taskboard-browser-mcp.yaml
   - base-apps/kagent/taskboard-browser-mcp-remote.yaml
+  - base-apps/kagent/rb3-songs-mcp-remote.yaml
   - id: browser-pin
     resource: base-apps/admission-policies/agent-capability-taxonomy.yaml
     title: capability taxonomy (replay_ui_steps is read, pinned to taskboard-browser by server-pinned-tools)
@@ -192,11 +195,12 @@ group moves all five charts in one PR, and only after approval on the Dependency
 | `restarter` | `anthropic-claude-sonnet-5-6-restarter` | `kagent-stateless` | admin | `kagent-tool-server` bound twice: the 8 read tools `requireApproval: false`, and ONLY `k8s_delete_resource` `requireApproval: true`. Restarts the one pod a request names; the dispatcher opens its session after the implementer's `leak` or `rollout-pending` verdict and the owner approves the pending delete on the approvals page `https://dispatcher.arigsela.com/approvals` (Dex login; fallback `ask-hk --agent kagent/restarter --as-serviceaccount dispatcher/dispatcher --context <id> --task <task> --approve`) (§T.118, §T.119) |
 | `docs-checker` | `anthropic-claude-sonnet-5-5-docs-checker` | `docs-checker` (byo) | read | `agent-docs` (`get_file_contents`, `search_code`, `list_commits`, `get_commit`), nothing else. Finds lines in this repo's docs that no longer match the manifests they describe and proposes the corrected line; it never edits. A LangGraph app on kagent's BYO contract (code in `arigsela/claude-agents` `docs-checker/`) that picks its model per graph node (Haiku 5.5, Sonnet 5.5 to escalate): the ModelConfig decides the key the egress gateway injects, not the model of every call. Ask it `check all` or `check <path>` (§T.131); every Monday the `docs-checker-trigger` CronJob runs it over every doc and posts the findings to Slack (§T.132, "Weekly docs check" below) |
 | `bug-investigator` | `anthropic-claude-sonnet-5-5-bug-investigator` | `kagent-stateless` | read | `implementer` (6 read tools only), `taskboard-telemetry` (5 scoped Loki/Prometheus tools) and `taskboard-browser` (`replay_ui_steps`); its memory is the trigger's (§T.146, §T.148) |
+| `rb3-song-request` | `anthropic-claude-haiku-5-5-rb3-song-request` | `kagent-stateless` | propose | `rb3-songs` (`check_library`, `search_rhythmverse`, `create_job`, `get_job`, `list_jobs`), ungated. Takes a Rock Band 3 song request and answers in one line. `create_job` has no human gate, by the owner's decision (§V.115) |
 
 The class label lives on the AgentTemplate and is checked against the capability taxonomy
 (`base-apps/admission-policies/agent-capability-taxonomy.yaml`): a `read` template binds only
 read tools, a `propose` template may also bind the four proposal tools (branches and pull
-requests on this repo) ungated, and every write/destructive tool must sit in a binding with
+requests on this repo) and `create_job` from `rb3-songs` ungated, and every write/destructive tool must sit in a binding with
 `requireApproval: true`.
 **Approval is per binding in v1alpha3** (v1alpha2 had a per-tool list), which is why the admin
 agents bind `kagent-tool-server` twice. A binding must list its `tools`: an omitted or empty list
@@ -226,7 +230,7 @@ snapshot location `s3://ate-snapshots/kagent/`. They differ only in `spec.kagent
 | Harness | Memory | Compaction | Used by |
 |---|---|---|---|
 | `kagent-memory` | `embedding-model-config` | none | homelab-knowledge, k8s-agent, istio-agent |
-| `kagent-stateless` | none | none | k8s-reader, implementer, restarter, bug-investigator |
+| `kagent-stateless` | none | none | k8s-reader, implementer, restarter, bug-investigator, rb3-song-request |
 | `kagent-chat` | `embedding-model-config` | every 5 user turns, overlap 2 | skill-suggester, dungeon-crawler-carl-agent |
 
 Keep the image, pool and snapshot location identical across them; `tests/agent-capability`
@@ -297,6 +301,7 @@ In v1alpha3 an AgentTemplate MCP binding accepts only a same-namespace `RemoteMC
 | `implementer` (`implementer-mcp-remote.yaml`) | `http://implementer-mcp.kagent.svc.cluster.local:3000/mcp`, a second GitHub MCP server (`implementer-mcp.yaml`) under GitHub App auth (Secret `implementer-github-app`, Vault `implementer-github-app`), `--tools` naming 11 tools and no toolset; merge, update (close/retarget), review and delete tools are never loaded. The App is installed on `arigsela/kubernetes` and `arigsela/taskboard` (since 2026-10-27, §T.146) | the 7 read and 4 propose tools listed in `tests/implementer/conftest.py`; `bug-investigator` binds 6 of the read tools (`get_file_contents`, `search_code`, `list_commits`, `get_commit`, `list_pull_requests`, `pull_request_read`) |
 | `taskboard-telemetry` (`taskboard-telemetry-mcp-remote.yaml`) | `http://taskboard-telemetry-mcp.kagent.svc.cluster.local:3000/mcp`, a stdio MCP server from arigsela/claude-agents `bug-investigator/` (`mcp_server.py`, run by agentgateway on `python:3.12-slim` from the generated ConfigMap `bug-investigator-core`; `taskboard-telemetry-mcp.yaml`). It queries Loki and Prometheus in `logging` directly with no credential, and refuses any query that is not scoped to `namespace="taskboard"` (the Action's `scope.py`, before any HTTP call) | `query_loki_logs`, `query_loki_stats`, `query_prometheus`, `list_loki_label_names`, `list_loki_label_values` (mcp-grafana's names, already classified read); bound by `bug-investigator` only |
 | `taskboard-browser` (`taskboard-browser-mcp-remote.yaml`) | `http://taskboard-browser-mcp.kagent.svc.cluster.local:3000/mcp`, a second stdio server from the same core (`browser_server.py`, run by agentgateway on Microsoft's Playwright image; `taskboard-browser-mcp.yaml`). It replays UI steps in headless Chromium on a throwaway copy of the live Taskboard, with no URL input and no credential (see "The browser" under "Bug investigator") | `replay_ui_steps` (class `read`, pinned to this server); bound by `bug-investigator` only |
+| `rb3-songs` (`rb3-songs-mcp-remote.yaml`) | `http://rb3-songs-mcp.rb3-songs.svc.cluster.local:3000/mcp`, the song request tools in their own namespace (`base-apps/rb3-songs/docs.md`). `timeout: 300s`, because a RhythmVerse search can wait its turn for minutes | `check_library`, `search_rhythmverse`, `get_job`, `list_jobs`, and `create_job` (class `propose`, pinned to this server); bound by `rb3-song-request` only |
 | `kagent-api` (chart) | the controller's own `/mcp` | none |
 
 A server Deployment registers no tools with agents; the `RemoteMCPServer` that points at its Service does.

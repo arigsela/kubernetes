@@ -1,0 +1,18 @@
+# Registers the song request tools (base-apps/rb3-songs, its own namespace) so rb3-song-request can bind them.
+# timeout 300s matches the adapter's backendRequestTimeout: a search takes 5-15 s and can pass two
+# minutes when searches queue. terminateOnClose: each open session is a Python process in the pod.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata:
+  name: rb3-songs
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent
+    app.kubernetes.io/name: rb3-songs
+spec:
+  description: Rock Band 3 song requests (library check, RhythmVerse search, and a job queue the gaming PC's worker polls)
+  protocol: STREAMABLE_HTTP
+  url: http://rb3-songs-mcp.rb3-songs.svc.cluster.local:3000/mcp
+  timeout: 300s
+  sseReadTimeout: 5m0s
+  terminateOnClose: true

@@ -982,7 +982,7 @@ data:
                   range: false
                   expr: |-
                     (sum by (group) (
-                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
+                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
                     sum by (service_name) (((last_over_time(agent_cost_estimate_usd_total[24h]) - last_over_time(agent_cost_estimate_usd_total[1d] offset 24h)) >= 0)
                       or last_over_time(agent_cost_estimate_usd_total[24h])),
                       "group", "hk", "service_name", "homelab-knowledge"),
@@ -993,7 +993,8 @@ data:
                       "group", "bug-investigator", "service_name", "bug-investigator"),
                       "group", "k8s-reader", "service_name", "k8s-reader"),
                       "group", "skill-suggester", "service_name", "skill-suggester"),
-                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent")
+                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent"),
+                      "group", "rb3-song-request", "service_name", "rb3-song-request")
                     ))
                     / on(group) group_left(agents, budget_usd, enforced) (
                     label_replace(label_replace(label_replace(label_replace(vector(6.0),
@@ -1050,6 +1051,12 @@ data:
                       "budget_usd", "0.50", "", ""),
                       "enforced", "true", "", "")
                     or
+                    label_replace(label_replace(label_replace(label_replace(vector(1.0),
+                      "group", "rb3-song-request", "", ""),
+                      "agents", "rb3-song-request", "", ""),
+                      "budget_usd", "1.00", "", ""),
+                      "enforced", "true", "", "")
+                    or
                     label_replace(label_replace(label_replace(label_replace(vector(0.5),
                       "group", "ui-default", "", ""),
                       "agents", "agents created in the kagent UI", "", ""),
@@ -1070,7 +1077,7 @@ data:
                   range: false
                   expr: |-
                     (sum by (group) (
-                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
+                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
                     sum by (service_name) (((last_over_time(agent_cost_estimate_usd_total[24h]) - last_over_time(agent_cost_estimate_usd_total[1d] offset 24h)) >= 0)
                       or last_over_time(agent_cost_estimate_usd_total[24h])),
                       "group", "hk", "service_name", "homelab-knowledge"),
@@ -1081,7 +1088,8 @@ data:
                       "group", "bug-investigator", "service_name", "bug-investigator"),
                       "group", "k8s-reader", "service_name", "k8s-reader"),
                       "group", "skill-suggester", "service_name", "skill-suggester"),
-                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent")
+                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent"),
+                      "group", "rb3-song-request", "service_name", "rb3-song-request")
                     ))
                     + on(group) group_left(agents, budget_usd, enforced) (0 * (
                     label_replace(label_replace(label_replace(label_replace(vector(6.0),
@@ -1136,6 +1144,12 @@ data:
                       "group", "dcc", "", ""),
                       "agents", "dungeon-crawler-carl-agent", "", ""),
                       "budget_usd", "0.50", "", ""),
+                      "enforced", "true", "", "")
+                    or
+                    label_replace(label_replace(label_replace(label_replace(vector(1.0),
+                      "group", "rb3-song-request", "", ""),
+                      "agents", "rb3-song-request", "", ""),
+                      "budget_usd", "1.00", "", ""),
                       "enforced", "true", "", "")
                     or
                     label_replace(label_replace(label_replace(label_replace(vector(0.5),
@@ -1189,7 +1203,7 @@ data:
                   range: false
                   expr: |-
                     (sum by (group) (
-                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
+                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
                     sum by (service_name) (((last_over_time(agent_cost_estimate_usd_total[24h]) - last_over_time(agent_cost_estimate_usd_total[1d] offset 24h)) >= 0)
                       or last_over_time(agent_cost_estimate_usd_total[24h])),
                       "group", "hk", "service_name", "homelab-knowledge"),
@@ -1200,7 +1214,8 @@ data:
                       "group", "bug-investigator", "service_name", "bug-investigator"),
                       "group", "k8s-reader", "service_name", "k8s-reader"),
                       "group", "skill-suggester", "service_name", "skill-suggester"),
-                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent")
+                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent"),
+                      "group", "rb3-song-request", "service_name", "rb3-song-request")
                     ))
                     / on(group) group_left(agents, budget_usd, enforced) (
                     label_replace(label_replace(label_replace(label_replace(vector(6.0),
@@ -1257,6 +1272,12 @@ data:
                       "budget_usd", "0.50", "", ""),
                       "enforced", "true", "", "")
                     or
+                    label_replace(label_replace(label_replace(label_replace(vector(1.0),
+                      "group", "rb3-song-request", "", ""),
+                      "agents", "rb3-song-request", "", ""),
+                      "budget_usd", "1.00", "", ""),
+                      "enforced", "true", "", "")
+                    or
                     label_replace(label_replace(label_replace(label_replace(vector(0.5),
                       "group", "ui-default", "", ""),
                       "agents", "agents created in the kagent UI", "", ""),
@@ -1277,7 +1298,7 @@ data:
                   range: false
                   expr: |-
                     (sum by (group) (
-                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
+                    label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
                     sum by (service_name) (((last_over_time(agent_cost_estimate_usd_total[24h]) - last_over_time(agent_cost_estimate_usd_total[1d] offset 24h)) >= 0)
                       or last_over_time(agent_cost_estimate_usd_total[24h])),
                       "group", "hk", "service_name", "homelab-knowledge"),
@@ -1288,7 +1309,8 @@ data:
                       "group", "bug-investigator", "service_name", "bug-investigator"),
                       "group", "k8s-reader", "service_name", "k8s-reader"),
                       "group", "skill-suggester", "service_name", "skill-suggester"),
-                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent")
+                      "group", "dcc", "service_name", "dungeon-crawler-carl-agent"),
+                      "group", "rb3-song-request", "service_name", "rb3-song-request")
                     ))
                     + on(group) group_left(agents, budget_usd, enforced) (0 * (
                     label_replace(label_replace(label_replace(label_replace(vector(6.0),
@@ -1343,6 +1365,12 @@ data:
                       "group", "dcc", "", ""),
                       "agents", "dungeon-crawler-carl-agent", "", ""),
                       "budget_usd", "0.50", "", ""),
+                      "enforced", "true", "", "")
+                    or
+                    label_replace(label_replace(label_replace(label_replace(vector(1.0),
+                      "group", "rb3-song-request", "", ""),
+                      "agents", "rb3-song-request", "", ""),
+                      "budget_usd", "1.00", "", ""),
                       "enforced", "true", "", "")
                     or
                     label_replace(label_replace(label_replace(label_replace(vector(0.5),
@@ -1448,6 +1476,12 @@ data:
                       "group", "dcc", "", ""),
                       "agents", "dungeon-crawler-carl-agent", "", ""),
                       "budget_usd", "0.50", "", ""),
+                      "enforced", "true", "", "")
+                    or
+                    label_replace(label_replace(label_replace(label_replace(vector(1.0),
+                      "group", "rb3-song-request", "", ""),
+                      "agents", "rb3-song-request", "", ""),
+                      "budget_usd", "1.00", "", ""),
                       "enforced", "true", "", "")
                     or
                     label_replace(label_replace(label_replace(label_replace(vector(0.5),
