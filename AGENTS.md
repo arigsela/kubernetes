@@ -33,7 +33,8 @@ Each suite has its own conftest; `pytest tests/` as a whole is not what CI runs.
 
 | Suite | Extra needs |
 |---|---|
-| `agent-docs`, `catalog-refs`, `waf`, `techdocs`, `dashboards`, `resize`, `models`, `wan_ip`, `istio_logging`, `cve_report`, `okf`, `agent-identity`, `agent-capability`, `agent-audit`, `eval-corpus`, `eval_gate`, `docs_checker_trigger`, `identity`, `implementer`, `appset`, `substrate`, `alert_demo`, `taskboard`, `bug_investigator_trigger`, `rb3_songs`, `rb3_songs_search`, `rb3_songs_page` | none |
+| `agent-docs`, `catalog-refs`, `waf`, `techdocs`, `dashboards`, `resize`, `models`, `wan_ip`, `istio_logging`, `cve_report`, `okf`, `agent-identity`, `agent-capability`, `agent-audit`, `eval-corpus`, `eval_gate`, `docs_checker_trigger`, `identity`, `implementer`, `appset`, `substrate`, `alert_demo`, `taskboard`, `bug_investigator_trigger`, `rb3_songs`, `rb3_songs_search` | none |
+| `rb3_songs_page` | Node 22 (the page's script runs under `node`; missing node fails the suite) |
 | `new-app-template` | `jinja2==3.1.4`, `yamllint==1.35.1`, kubeconform v0.6.7 |
 | `n8n_bug_investigator` | Node 22 (the JavaScript runs under `node`; missing node fails the suite) and Docker (the n8n import test) |
 | `admission-policies` | Docker (boots a real k3s and server-side dry-runs the fixtures) |

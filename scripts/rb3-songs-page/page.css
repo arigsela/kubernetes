@@ -18,16 +18,16 @@ textarea, input {
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem; resize: vertical;
 }
 button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; border-radius: .5rem; cursor: pointer; }
-#send { background: var(--go); color: var(--on-go); border: 0; }
-#send:disabled { opacity: .55; cursor: default; }
-#restart { margin-top: .6rem; background: none; color: inherit; border: 1px solid var(--line); }
+button#send { background: var(--go); color: var(--on-go); border: 0; }
+button#send:disabled { opacity: .55; cursor: default; }
+button#restart { margin-top: .6rem; background: none; color: inherit; border: 1px solid var(--line); }
 :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
-#note { min-height: 1.5em; margin: .75rem 0 0; color: var(--soft); }
+p#note { min-height: 1.5em; margin: .75rem 0 0; color: var(--soft); }
 ol, ul { list-style: none; margin: 0; padding: 0; }
-#talk li { margin: 0 0 .75rem; padding: .7rem .9rem; border-radius: .75rem; overflow-wrap: anywhere; }
-#talk .you { margin-left: 2.5rem; border: 1px solid var(--line); }
-#talk .helper { margin-right: 1rem; background: var(--card); font-size: 1.125rem; }
-#jobs li { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-#jobs strong, #jobs .state, #jobs small { display: block; }
-#jobs small, #jobs-note { color: var(--soft); }
+ol#talk li { margin: 0 0 .75rem; padding: .7rem .9rem; border-radius: .75rem; overflow-wrap: anywhere; }
+ol#talk .you { margin-left: 2.5rem; border: 1px solid var(--line); }
+ol#talk .helper { margin-right: 1rem; background: var(--card); font-size: 1.125rem; }
+ul#jobs li { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+ul#jobs strong, #jobs .state, #jobs small { display: block; }
+ul#jobs small, #jobs-note { color: var(--soft); }
 [hidden] { display: none; }

@@ -46,7 +46,7 @@ TURN_TIMEOUT = 600.0
 KEEP = 3600.0       # seconds an answer or an idle conversation is kept
 JOBS_FRESH = 5.0
 JOB_FIELDS = ("id", "title", "artist", "status", "message", "created_at", "updated_at")
-LINK = re.compile(r":/?[/\\]|www\.|[/\\].*\.pkg|[a-z0-9-]\.[a-z]{2,}/", re.I)
+LINK = re.compile(r":/?[/\\]|%2f|www\.|[/\\].*\.pkg|[a-z0-9-]\.[a-z]{2,}(/|:\d|\?\S)", re.I)
 
 
 def hide_links(value: str) -> str:
@@ -99,15 +99,16 @@ def clean(value, limit: int, what: str) -> str:
     return value
 
 
-def agent_caller(base: str, token_file: str):
+def agent_caller(base: str, token_file: str, clock=time.monotonic):
     """call(text, context_id) -> Reply: one turn with the one agent this page may use."""
     endpoint = a2a.resolve_endpoint(base, AGENT)
 
     def call(text: str, context_id: str | None) -> a2a.Reply:
         auth = {"user": None, "token_file": token_file}  # the kubelet rotates it: read on every call
+        end = clock() + TURN_TIMEOUT
         reply = a2a.parse_result(a2a.send_message(endpoint, text, context_id=context_id, timeout=TURN_TIMEOUT, **auth))
         if not reply.settled and reply.task_id:
-            reply = a2a.parse_result(a2a.wait_for_task(endpoint, reply.task_id, timeout=TURN_TIMEOUT, **auth))
+            reply = a2a.parse_result(a2a.wait_for_task(endpoint, reply.task_id, timeout=max(end - clock(), 1.0), **auth))
         return reply
 
     return call

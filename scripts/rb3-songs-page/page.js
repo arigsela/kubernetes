@@ -8,8 +8,19 @@ const STATES = {
   failed: "This didn't work. Ask an adult",
 };
 const OFFLINE = "I can't reach the song helper. Check the Wi-Fi, then press the button again.";
-let conversation = null;
-let unsent = null; // a submit whose reply never arrived: sent again with the same key
+const TRYING = "I can't reach the song helper. Check the Wi-Fi. I'll keep trying.";
+// Kept in the tab's storage and read back on load, because phones drop background tabs. `unsent` is a
+// submit with no reply yet, sent again with the same key; `waiting` is the id of a request in progress.
+let state = { talk: [], conversation: null, unsent: null, waiting: null };
+
+function save() {
+  try { sessionStorage.setItem("songs", JSON.stringify(state)); } catch { /* private browsing */ }
+}
+
+function say(text, who) {
+  state.talk.push({ text, who });
+  add($("talk"), "li", text, who);
+}
 
 function add(parent, tag, text, className) {
   const element = document.createElement(tag);
@@ -17,13 +28,6 @@ function add(parent, tag, text, className) {
   if (className) element.className = className;
   parent.append(element);
   return element;
-}
-
-function remember(value) { // survives a reload while an answer is on its way
-  try {
-    if (value) sessionStorage.setItem("waiting", JSON.stringify(value));
-    else sessionStorage.removeItem("waiting");
-  } catch { /* private browsing */ }
 }
 
 function newKey() {
@@ -38,6 +42,7 @@ function working(on) {
 }
 
 function nextTurn() {
+  const { conversation } = state;
   $("text-label").textContent = conversation ? "Answer, or say more" : "Which song do you want in Rock Band?";
   $("text").placeholder = conversation ? "" : "Everlong by Foo Fighters";
   $("restart").hidden = !conversation;
@@ -49,53 +54,66 @@ async function read(response) {
   return { ok: response.ok, status: response.status, body };
 }
 
-async function follow(id, asked) {
+async function follow() {
   working(true);
-  remember({ id, asked });
-  for (;;) {
+  for (let failures = 0; ;) {
     let reply = null;
-    try { reply = await read(await fetch(`/api/requests/${encodeURIComponent(id)}`)); } catch { /* try again */ }
+    try { reply = await read(await fetch(`/api/requests/${encodeURIComponent(state.waiting)}`)); } catch { /* try again */ }
     const lost = reply && reply.status === 404;
     if (lost || (reply && reply.ok && reply.body.state !== "working")) {
-      add($("talk"), "li", lost ? reply.body.error || OFFLINE : reply.body.text, "helper");
-      conversation = lost ? null : reply.body.conversation;
+      say((lost ? reply.body.error : reply.body.text) || OFFLINE, "helper");
+      state.conversation = lost ? null : reply.body.conversation;
       break;
     }
+    failures = reply && reply.ok ? 0 : failures + 1;
+    if (failures === 0) working(true);
+    if (failures === 3) $("note").textContent = TRYING;
     await wait(2500);
   }
-  remember(null);
+  state.waiting = null;
+  save();
   working(false);
   nextTurn();
   showJobs();
 }
 
-async function ask(event) {
-  event.preventDefault();
-  const text = $("text").value.trim();
-  if (!text || $("send").disabled) return;
-  const same = unsent && unsent.text === text && unsent.conversation === conversation;
-  const request = same ? unsent : { text, name: $("name").value.trim(), conversation, key: newKey() };
+async function send() {
   working(true);
+  save();
   let reply;
   try {
     reply = await read(await fetch("/api/requests", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state.unsent),
     }));
   } catch {
     reply = { ok: false, status: 0, body: {} };
   }
   if (!reply.ok) {
-    unsent = reply.body.error ? null : request;
-    if (reply.status === 404) conversation = null;
+    if (reply.body.error) state.unsent = null;
+    if (reply.status === 404) state.conversation = null;
+    save();
     working(false);
     nextTurn();
     $("note").textContent = reply.body.error || OFFLINE;
     return;
   }
-  unsent = null;
+  say(state.unsent.text, "you");
+  state.unsent = null;
+  state.waiting = reply.body.id;
+  save();
   $("text").value = "";
-  add($("talk"), "li", text, "you");
-  await follow(reply.body.id, text);
+  await follow();
+}
+
+async function ask(event) {
+  event.preventDefault();
+  const text = $("text").value.trim(), name = $("name").value.trim();
+  if (!text || $("send").disabled) return;
+  const { unsent, conversation } = state;
+  if (!unsent || unsent.text !== text || unsent.name !== name || unsent.conversation !== conversation) {
+    state.unsent = { text, name, conversation, key: newKey() };
+  }
+  await send();
 }
 
 async function showJobs() {
@@ -120,18 +138,22 @@ async function showJobs() {
 
 $("ask").addEventListener("submit", ask);
 $("restart").addEventListener("click", () => {
-  conversation = null;
+  state = { talk: [], conversation: null, unsent: null, waiting: null };
+  save();
   $("talk").replaceChildren();
   nextTurn();
   $("text").focus();
 });
 
+try { state = { ...state, ...JSON.parse(sessionStorage.getItem("songs") || "{}") }; } catch { /* start afresh */ }
+state.talk.forEach((line) => add($("talk"), "li", line.text, line.who));
+nextTurn();
 showJobs();
 setInterval(() => { if (!document.hidden) showJobs(); }, 15000);
-try {
-  const waiting = JSON.parse(sessionStorage.getItem("waiting") || "null");
-  if (waiting) {
-    add($("talk"), "li", waiting.asked, "you");
-    follow(waiting.id, waiting.asked);
-  }
-} catch { remember(null); }
+if (state.waiting) {
+  follow();
+} else if (state.unsent) {
+  $("text").value = state.unsent.text;
+  $("name").value = state.unsent.name;
+  send();
+}

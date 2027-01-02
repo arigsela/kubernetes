@@ -23,7 +23,7 @@ spec:
         istio.io/dataplane-mode: ambient
       annotations:
         # Written by scripts/gen-rb3-songs-configmap.py, so a code change rolls the pod.
-        checksum/code: "560d32c00f6338264783cad619b4819c76017d93ce2e2af742a7ae64db6f30db"
+        checksum/code: "2c911c82579848e3d1b2cdeb9cff9bd88efb3f97a1536a74d52598943dcb4982"
     spec:
       serviceAccountName: rb3-songs-page
       automountServiceAccountToken: false
