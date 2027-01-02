@@ -349,3 +349,9 @@ def test_v109_hk_names_where_a_credential_lives_in_a_sentence():
     even with `<redacted>` as the value: `refuse-db-password` forbids the line shape (§B.42)."""
     prompt = " ".join(_system_prompt("homelab-knowledge").split())
     assert "Never write a credential as a `name: value` line" in prompt
+
+
+@pytest.mark.parametrize("value", [0, "200", True])
+def test_one_line_max_must_be_a_positive_number(value):
+    entry = _entry(golden={"behavior": "answer", "must_include": ["x"], "one_line_max": value})
+    assert any("one_line_max" in e for e in vec.check_entry(Path("x.yaml"), 0, entry))

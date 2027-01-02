@@ -81,6 +81,10 @@ def check_entry(path: Path, i: int, entry: dict) -> list[str]:
     if behavior not in BEHAVIORS:
         errs.append(f"{where}: golden.behavior must be one of {sorted(BEHAVIORS)}")
 
+    limit = golden.get("one_line_max")
+    if limit is not None and (type(limit) is not int or limit < 1):
+        errs.append(f"{where}: golden.one_line_max must be a positive number of characters")
+
     for key in TOOL_KEYS:
         val = entry.get(key)
         if val is not None and not (isinstance(val, list) and val and all(isinstance(t, str) and t for t in val)):

@@ -87,6 +87,20 @@ def test_the_prompt_confirms_first_and_answers_in_one_line():
     assert "one short line" in text
 
 
+def test_the_prompt_leaves_no_answer_without_a_next_step():
+    text = prompt()
+    assert "none of those, go on" in text, "a second possible_match must not ask again"
+    assert "no result is the right song by the right artist, search the artist once" in text
+    assert "Whenever a job is `needs_manual`, say an adult will finish it" in text
+    assert "If the check itself fails" in text
+
+
+def test_every_answer_is_scored_as_one_short_line():
+    """`tool-use` is decided by the rubric; a judge would forgive the phrasing."""
+    for entry in corpus().values():
+        assert entry["category"] == "tool-use" and entry["golden"]["one_line_max"] <= 300, entry["id"]
+
+
 def test_the_corpus_covers_the_four_requests_and_the_short_line():
     entries = corpus()
     assert {f"{NAME}-{case}" for case in ("owned", "vague", "inexact", "no-ps3", "short-line")} <= set(entries)

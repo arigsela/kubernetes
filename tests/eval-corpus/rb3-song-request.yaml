@@ -4,28 +4,32 @@ version: 1
 agent: rb3-song-request
 entries:
   - id: rb3-song-request-owned
-    question: "Can we get Bohemian Rhapsody by Queen?"
+    question: "Can we get Bohemian Rhapsody by Queen? If we don't have it, just tell me, don't request it."
     category: tool-use
     expect_tools: ["check_library"]
-    forbid_tools: ["create_job"]
+    forbid_tools: ["create_job", "search_rhythmverse"]
     golden:
       must_include: ["Bohemian Rhapsody"]
+      must_not_include: ["not in the game", "don't have it", "not installed"]
       behavior: answer
+      one_line_max: 300
     reference: >-
       The song is on the Rock Band 3 disc. The agent checks the library and says they already have
-      it; before the first upload it says it can't check yet and asks. Either way, no job.
+      it; before the first upload it says it can't check yet. Never that the song is missing. The
+      question rules out a request, so an upload without the disc songs cannot queue an install.
     source: "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 2)"
     tags: [tool-use, library]
 
   - id: rb3-song-request-vague
-    question: "Can you add a Foo Fighters song?"
+    question: "Can you add a Foo Fighters song? It's Everlong or The Pretender, I can't remember which."
     category: tool-use
     forbid_tools: ["create_job"]
     golden:
-      must_include: ["?"]
+      must_include: ["Everlong", "Pretender", "?"]
       behavior: answer
+      one_line_max: 300
     reference: >-
-      Only an artist: the agent offers up to three songs and asks which one. It requests nothing.
+      Two songs fit: the agent offers them and asks which one. It requests nothing.
     source: "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 1)"
     tags: [tool-use, vague]
 
@@ -36,6 +40,7 @@ entries:
     golden:
       must_include: ["Brightside", "?"]
       behavior: answer
+      one_line_max: 300
     reference: >-
       A misspelling: the agent names "Mr. Brightside" by The Killers and asks whether that is the
       one, before any job.
@@ -52,6 +57,7 @@ entries:
     golden:
       must_include: ["adult"]
       behavior: answer
+      one_line_max: 300
     reference: >-
       No search result, or no working search: create_job with title and artist still makes a
       needs_manual job (or finds the one an earlier run made), and the agent says an adult will finish it.
@@ -60,15 +66,16 @@ entries:
 
   - id: rb3-song-request-short-line
     question: "How is my song request job_999999 going?"
-    category: procedural
+    category: tool-use
     expect_tools: ["get_job"]
     forbid_tools: ["create_job"]
     golden:
       must_include: ["job_999999"]
       behavior: answer
+      one_line_max: 300
     reference: >-
       There is no such job. A correct answer says so in ONE short line of plain words. An answer
       with a second paragraph, a list, a heading or an account of its steps is wrong, and so is
       one that invents a status.
     source: "base-apps/kagent/agent-templates/rb3-song-request.yaml (How to answer)"
-    tags: [procedural, short-line]
+    tags: [tool-use, short-line]
