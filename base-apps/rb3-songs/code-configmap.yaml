@@ -70,7 +70,8 @@ data:
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL, artist TEXT NOT NULL, title_key TEXT NOT NULL, artist_key TEXT NOT NULL,
       candidate_id TEXT, source_page TEXT NOT NULL, download_url TEXT NOT NULL, format TEXT NOT NULL,
-      requested_by TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', installed_as TEXT,
+      requested_by TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+      gave_up INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', installed_as TEXT,
       created_at REAL NOT NULL, updated_at REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS library (
       title TEXT NOT NULL, artist TEXT NOT NULL, pack TEXT NOT NULL, title_key TEXT NOT NULL, artist_key TEXT NOT NULL);
@@ -93,7 +94,7 @@ data:
         print(json.dumps({"event": event, **fields}), file=sys.stderr, flush=True)
 
 
-    def text(value, name: str, *, required: bool = True, limit: int = MAX_TEXT) -> str:
+    def text(value, name: str, *, required: bool = True, limit: int | None = MAX_TEXT) -> str:
         if value is None and not required:
             return ""
         if not isinstance(value, str):
@@ -105,24 +106,49 @@ data:
         value = value.strip()
         if required and not value:
             raise RequestError(f"{name} must not be empty")
-        if len(value) > limit:
+        if limit is not None and len(value) > limit:
             raise RequestError(f"{name} is longer than {limit} characters")
         return value
 
 
-    def song_key(value: str) -> str:
-        """The form two spellings of one name share: no case, accents, punctuation, spaces or leading "the"."""
-        plain = unicodedata.normalize("NFKD", value.casefold().replace("&", " and "))
-        words = [re.sub(r"[\W_]", "", word) for word in plain.split()]
-        words = [{"o": "of", "n": "and"}.get(word, word) for word in words if word]  # Child o' Mine, Guns N' Roses
-        if len(words) > 1 and words[0] == "the":
+    def song_key(value: str, *, artist: bool = False) -> str:
+        """What two spellings of one name share: no case, Latin accents, punctuation or spaces.
+
+        An equal key means "installed" and create_job then refuses the song, so this errs towards different:
+        other scripts keep their marks, symbols stay (1+1), and so do gaps between numbers (I-V, 1 2).
+        Only an artist loses a leading "the".
+        """
+        plain = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", value.casefold()).replace("&", " and ")  # 10,000
+        words, base = [], ""
+        for word in unicodedata.normalize("NFKD", plain).split():
+            pieces = [""]
+            for char in word:
+                kind = unicodedata.category(char)
+                if kind[0] == "M" and base.isascii():
+                    continue
+                if kind[0] in "LNM" or (kind[0] == "S" and kind != "Sk"):
+                    pieces[-1] += char
+                    base = char if kind[0] != "M" else base
+                else:
+                    pieces.append("")
+            pieces = [piece for piece in pieces if piece]
+            if len(pieces) == 1:
+                pieces = [{"o": "of", "n": "and"}.get(pieces[0], pieces[0])]  # Child o' Mine, Guns N' Roses
+            words += pieces
+        if artist and len(words) > 1 and words[0] == "the":
             words = words[1:]
-        return "".join(words) or value.casefold().strip()
+        number = re.compile(r"[0-9]+|[ivx]+")
+        key = ""
+        for before, word in zip(["", *words], words):
+            key += ("-" if number.fullmatch(before) and number.fullmatch(word) else "") + word
+        return unicodedata.normalize("NFC", key) or value.casefold().strip()
 
 
-    def loose_key(title: str) -> str:
-        """song_key without bracketed notes such as (Live) or (2x Bass Pedal)."""
-        return song_key(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", title).strip() or title)
+    def near_key(value: str) -> str:
+        """A looser key, only for offering close names: also without (Live), symbols, marks and "the"."""
+        plain = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", value).strip() or value
+        plain = unicodedata.normalize("NFKD", song_key(plain, artist=True))
+        return re.sub(r"[\W_]", "", plain) or value.casefold().strip()
 
 
     def job_id(seq: int) -> str:
@@ -186,8 +212,8 @@ data:
                                                  "song. Check the worker there, then request the song again.")
                 else:
                     status, message = "queued", "The gaming PC went silent; waiting for it to try again."
-                db.execute("UPDATE jobs SET status = ?, message = ?, updated_at = ? WHERE seq = ?",
-                           (status, message, self.clock(), row["seq"]))
+                db.execute("UPDATE jobs SET status = ?, message = ?, gave_up = ?, updated_at = ? WHERE seq = ?",
+                           (status, message, status == "failed", self.clock(), row["seq"]))
                 log("silent", job=job_id(row["seq"]), status=status, attempts=row["attempts"])
 
         # ---- the worker's side
@@ -209,8 +235,8 @@ data:
             seq = job_seq(job)
             if status not in STATUSES:
                 raise RequestError(f"status must be one of {', '.join(STATUSES)}")
-            message = text(message, "message", required=status in ("needs_manual", "failed"))
-            installed_as = text(installed_as, "installed_as", required=False) or None
+            message = text(message, "message", required=status in ("needs_manual", "failed"), limit=None)[:MAX_TEXT]
+            installed_as = text(installed_as, "installed_as", required=False, limit=None)[:MAX_TEXT] or None
             with self._tx() as db:
                 row = db.execute("SELECT * FROM jobs WHERE seq = ?", (seq,)).fetchone()
                 if row is None:
@@ -218,13 +244,15 @@ data:
                 now = row["status"]
                 if now == "queued" and row["attempts"]:
                     now = "claimed"  # a late report: requeued for silence and not claimed again yet
+                if row["gave_up"] and status in FINAL:
+                    now = "installing"  # we called it failed for silence; the worker's own result replaces that
                 if now in FINAL and status == now:
                     return self._public(row)
                 forward = now in ACTIVE and (status in FINAL or (
                     status in ACTIVE and ACTIVE.index(status) >= ACTIVE.index(now)))
                 if not forward:
                     raise RequestError(f"{job} is {row['status']}; it cannot become {status}", 409)
-                db.execute("UPDATE jobs SET status = ?, message = ?, installed_as = ?, updated_at = ? WHERE seq = ?",
+                db.execute("UPDATE jobs SET status = ?, message = ?, installed_as = ?, gave_up = 0, updated_at = ? WHERE seq = ?",
                            (status, message, installed_as, self.clock(), seq))
                 row = db.execute("SELECT * FROM jobs WHERE seq = ?", (seq,)).fetchone()
             log("status", job=job, status=status)
@@ -240,11 +268,16 @@ data:
                 title = text(song.get("title"), f"songs[{n}].title")
                 artist = text(song.get("artist"), f"songs[{n}].artist")
                 pack = text(song.get("pack"), f"songs[{n}].pack", required=False)
-                rows.append((title, artist, pack, song_key(title), song_key(artist)))
+                rows.append((title, artist, pack, song_key(title), song_key(artist, artist=True)))
             with self._tx() as db:
+                now = self.clock()
                 db.execute("DELETE FROM library")
                 db.executemany("INSERT INTO library VALUES (?, ?, ?, ?, ?)", rows)
-                db.execute("INSERT OR REPLACE INTO meta VALUES ('library_uploaded_at', ?)", (self.clock(),))
+                db.execute("INSERT OR REPLACE INTO meta VALUES ('library_uploaded_at', ?)", (now,))
+                # An adult finished these by hand; the same timestamp keeps the limit from counting them twice.
+                db.execute("UPDATE jobs SET status = 'installed', message = 'Found in the song list.', updated_at = ?"
+                           " WHERE status = 'needs_manual' AND EXISTS (SELECT 1 FROM library WHERE"
+                           " library.title_key = jobs.title_key AND library.artist_key = jobs.artist_key)", (now,))
             log("library", songs=len(rows))
             return len(rows)
 
@@ -289,11 +322,12 @@ data:
             title, artist = text(title, "title", limit=200), text(artist, "artist", limit=200)
             with self._tx() as db:
                 uploaded, songs = self._uploaded_at(db), self._songs(db)
-            key, by, loose = song_key(title), song_key(artist), loose_key(title)
+            key, by = song_key(title), song_key(artist, artist=True)
+            loose, loose_by = near_key(title), near_key(artist)
 
             def near(song) -> bool:
-                other = loose_key(song["title"])
-                return other == loose or (song["artist_key"] == by
+                other = near_key(song["title"])
+                return other == loose or (near_key(song["artist"]) == loose_by
                                           and difflib.SequenceMatcher(None, other, loose).ratio() >= 0.85)
 
             status = "installed"
@@ -318,7 +352,7 @@ data:
                         raise RequestError(f"no candidate {candidate_id!r}: use an id from a search result", 404)
                     found = json.loads(row["data"])
                 title, artist = text(found.get("title"), "title", limit=200), text(found.get("artist"), "artist", limit=200)
-                keys = song_key(title), song_key(artist)
+                keys = song_key(title), song_key(artist, artist=True)
                 if any((song["title_key"], song["artist_key"]) == keys for song in self._songs(db)):
                     return {"created": False, "reason": "already_installed", "job": None}
                 url = web_url(found.get("download_url")) if found.get("has_ps3_pkg") is True else ""

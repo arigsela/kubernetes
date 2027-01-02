@@ -5,7 +5,7 @@ import threading
 import pytest
 
 import rb3_songs as rb3
-from conftest import candidate
+from conftest import TOKEN, candidate
 
 CALLS = [("POST", "/worker/jobs/claim"), ("POST", "/worker/jobs/job_0001/status"),
          ("PUT", "/worker/library"), ("GET", "/worker/health")]
@@ -102,6 +102,30 @@ def test_invalid_status_changes_are_409_and_change_nothing(api, queue, store, re
     before = store.get_job(job)
     assert api("POST", f"/worker/jobs/{job}/status", {"status": asked, "message": "second"})[0] == 409
     assert store.get_job(job) == before
+
+
+def test_a_long_message_is_cut_not_refused(api, queue, store):
+    """Refusing it would lose the worker's real error and end as a false "went silent"."""
+    job = queue(1)
+    api("POST", "/worker/jobs/claim")
+    body = {"status": "failed", "message": "disk full " + "E" * 5000, "installed_as": "X" * 5000}
+    assert api("POST", f"/worker/jobs/{job}/status", body)[0] == 200
+    assert store.get_job(job)["message"].startswith("disk full EEE")
+    assert len(store.get_job(job)["message"]) == rb3.MAX_TEXT
+
+
+def test_the_log_never_holds_the_token_the_requester_or_the_url(api, queue, store, clock, capsys):
+    job = queue(1)
+    api("POST", "/worker/jobs/claim", token="stolen-token")
+    api("POST", "/worker/jobs/claim")
+    clock.advance(30)
+    api("POST", "/worker/jobs/claim")
+    api("POST", f"/worker/jobs/{job}/status", {"status": "bad"})
+    api("POST", f"/worker/jobs/{job}/status", {"status": "installed", "message": "done"})
+    logged = capsys.readouterr().err
+    assert '"silent"' in logged and '"status"' in logged
+    for secret in (TOKEN, "stolen-token", "family-member", "files.example"):
+        assert secret not in logged
 
 
 def test_repeating_the_final_report_is_safe(api, queue, store):

@@ -24,7 +24,8 @@ def test_before_the_first_upload_the_library_is_unknown_not_empty(store):
 @pytest.mark.parametrize("owned,asked", [
     (("Sweet Child o' Mine", "Guns N' Roses"), ("sweet child O’ mine", "Guns and Roses")),
     (("Sweet Child O' Mine", "Guns N' Roses"), ("Sweet Child of Mine", "Guns N Roses")),
-    (("The Trooper", "Iron Maiden"), ("Trooper", "IRON MAIDEN")),
+    (("10,000 Days", "Tool"), ("10000 days", "TOOL")),
+    (("パパ", "バンド"), ("パパ", "バンド")),
     (("Here Comes Your Man", "Pixies"), ("Here Comes Your Man", "The Pixies")),
     (("Ace of Spades", "Motörhead"), ("Ace of Spades", "Motorhead")),
     (("Say It Ain't So", "Weezer"), ("Say it aint so", "Weezer")),
@@ -46,6 +47,7 @@ def test_spelling_variants_of_an_owned_song_are_installed(store, owned, asked):
     (("Everlong", "Foo Fighters"), ("Everlong (2x Bass Pedal)", "Foo Fighters")),
     (("Run to the Hills", "Iron Maiden"), ("Run to the Hils", "Iron Maiden")),  # a typo
     (("Hurt", "Nine Inch Nails"), ("Hurt", "Johnny Cash")),               # the same name by someone else
+    (("The Trooper", "Iron Maiden"), ("Trooper", "Iron Maiden")),
 ])
 def test_near_matches_are_offered_not_claimed(store, owned, asked):
     own(store, owned, ("Other Song", "Other Band"))
@@ -62,6 +64,21 @@ def test_near_matches_are_offered_not_claimed(store, owned, asked):
 def test_different_songs_are_not_installed(store, owned, asked):
     own(store, owned)
     assert store.check_library(*asked) == {"status": "not_installed", "matches": []}
+
+
+@pytest.mark.parametrize("owned,asked", [
+    ("パパ", "ハハ"), ("バス", "パス"), ("かき", "がき"), ("दिल", "दाल"), ("รัก", "รก"),
+    ("Shine On You Crazy Diamond (Parts I-V)", "Shine On You Crazy Diamond (Parts IV)"),
+    ("Ghosts I-II", "Ghosts III"), ("Part 1, 2", "Part 12"), ("1+1", "11"), ("2 + 2 = 5", "225"),
+    ("I ♥ You", "I You"), ("The One", "One"),
+])
+def test_a_different_song_is_never_called_installed(store, owned, asked):
+    """A false "installed" is the worst answer: create_job refuses the song and nobody can override it."""
+    own(store, (owned, "Some Band"))
+    assert store.check_library(asked, "Some Band")["status"] != "installed"
+    assert store.create_job(title=asked, artist="Some Band")["created"] is True
+    own(store, ("Song 1", owned))
+    assert store.check_library("Song 1", asked)["status"] != "installed" or owned == "The One"
 
 
 def test_near_matches_stop_at_three(store):
@@ -119,6 +136,14 @@ def test_a_song_without_a_candidate_becomes_a_manual_job_a_person_can_finish(sto
     assert store.claim() is None
     again = store.create_job(title="wicked and wild", artist="Mad Season")
     assert (again["created"], again["job"]["id"]) == (False, job["id"])
+
+
+def test_a_manual_job_closes_when_the_song_shows_up_in_the_library(store):
+    done = store.create_job(title="Song 1", artist="Mad Season")["job"]["id"]
+    waiting = store.create_job(title="Song 2", artist="Mad Season")["job"]["id"]
+    own(store, ("SONG 1", "Mad Season"))
+    assert store.get_job(done)["status"] == "installed"
+    assert store.get_job(waiting)["status"] == "needs_manual"
 
 
 def test_a_manual_song_can_still_be_downloaded_later(store):

@@ -58,6 +58,32 @@ def test_a_late_report_after_the_requeue_still_counts(store, queue, clock):
     assert store.claim() is None
 
 
+def silent_three_times(store, clock):
+    for _ in range(3):
+        store.claim()
+        clock.advance(30)
+    store.list_jobs()  # any read notices the silence
+
+
+@pytest.mark.parametrize("end", ["installed", "needs_manual", "failed"])
+def test_a_late_result_replaces_our_own_went_silent_failure(store, queue, clock, end):
+    job = queue(1)
+    silent_three_times(store, clock)
+    assert store.get_job(job)["status"] == "failed"
+    store.report(job, end, "the real result")
+    assert (store.get_job(job)["status"], store.get_job(job)["message"]) == (end, "the real result")
+    with pytest.raises(rb3.RequestError):  # the worker's own result is final
+        store.report(job, "needs_manual" if end == "installed" else "installed", "changed my mind")
+
+
+def test_a_late_progress_report_does_not_revive_a_failed_job(store, queue, clock):
+    job = queue(1)
+    silent_three_times(store, clock)
+    with pytest.raises(rb3.RequestError):
+        store.report(job, "downloading", "")
+    assert store.get_job(job)["status"] == "failed"
+
+
 def library(store, count):
     store.replace_library([{"title": f"Owned {n}", "artist": "Rush", "pack": "RB2"} for n in range(count)])
 
