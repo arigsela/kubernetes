@@ -82,6 +82,16 @@ def test_the_prompt_keeps_the_handovers_ranking_in_order():
     assert order == sorted(order)
 
 
+def test_the_prompt_takes_the_us_file_and_never_an_eu_one():
+    """The game is the US version (owner, 2027-01-02). The marker is the one in the recorded results."""
+    recorded = (REPO / "tests/rb3_songs_search/fixtures/ps3_list.json").read_text()
+    assert "RB3DX-EU-1.0.pkg" in recorded
+    text = prompt()
+    assert "`file_name` is the only place the region shows" in text and "`-EU-`" in text
+    assert "prefer the US file" in text and "no region marker is fine" in text
+    assert "never use its `candidate_id`" in text, "has_ps3_pkg is true for an EU file, so create_job would queue it"
+
+
 def test_the_prompt_confirms_first_and_answers_in_one_line():
     text = prompt()
     assert "up to three options" in text
