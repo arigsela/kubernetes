@@ -185,7 +185,10 @@ def test_a_block_stops_the_client_for_good(make, load, search, answer):
     (200, "application/json", b'{"status":"error","error":"Too many connections"}'),
     (200, "application/json", b'{"status":"error","error":"Error assigning rows"}'),
     (200, "application/json",
-     b'{"status":"error","error":"SQLSTATE[HY000] Access denied for user"}')])
+     b'{"status":"error","error":"SQLSTATE[HY000] Access denied for user"}'),
+    (200, "application/json", b'{"status":"error","error":"No database connection","text":"Human"}'),
+    (200, "application/json", b'{"status":"error","error":"Error 2003 at line 403"}'),
+    (503, HTML, b"<p>mysql: access denied for user 'x'</p>")])
 def test_an_outage_is_not_a_block(make, load, search, answer):
     client, site = make(rb3ps3=answer)
     with pytest.raises(search.RhythmVerseError) as caught:
@@ -204,7 +207,7 @@ def test_song_data_with_an_html_content_type_is_read(make, load):
 @pytest.mark.parametrize("body", [
     b"[" * 200000, b"not json", b"[]", b'{"status":"success"}', b'{"status":"success","data":{"songs":7}}',
     b'{"status":"error","error":{"message":"database"}}',
-    b'{"status":"success","data":{"songs":[{"data":{}}]}}'])
+    b'{"status":"success","data":{"songs":[7]}}'])
 def test_an_unexpected_answer_is_an_error_not_an_empty_result(make, search, body):
     client, _ = make(rb3ps3=(200, "application/json", body))
     with pytest.raises(search.RhythmVerseError) as caught:
@@ -255,7 +258,7 @@ def test_the_real_transport_posts_and_never_follows_a_redirect(search, server):
 @pytest.mark.parametrize("status", [403, 302])
 def test_a_refusal_survives_an_unreadable_body(search, monkeypatch, status):
     class Broken(io.BytesIO):
-        def read(self, *args):
+        def read1(self, *args):
             raise TimeoutError("read timed out")
 
     def refuse(request, timeout):
@@ -364,7 +367,7 @@ def broken(search, tmp_path, clock, load):
 
 def test_nothing_is_sent_when_the_request_cannot_be_recorded(broken, search):
     client, site, state = broken
-    state.fail = ("mark",)
+    state.fail = ("start",)
     with pytest.raises(search.RhythmVerseError):
         client.search("a")
     assert site.calls == []
@@ -386,3 +389,68 @@ def test_an_answer_that_cannot_be_cached_is_still_returned(broken):
     client, _, state = broken
     state.fail = ("put",)
     assert client.search("a")
+
+
+def test_a_block_is_saved_as_soon_as_the_database_works_again(broken, search):
+    client, site, state = broken
+    site.answers["rb3ps3"] = (403, "", b"")
+    state.fail = ("block",)
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("a")
+    state.fail = ()
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("b")
+    assert "403" in search.FileState(state.path).blocked()
+    state.clear_block()
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("c")
+    assert len(site.calls) == 2  # cleared for this client too, so it asked again
+
+
+def test_a_brief_database_failure_does_not_lose_a_block(broken, search, monkeypatch):
+    client, site, state = broken
+    site.answers["rb3ps3"] = (403, "", b"")
+    state.fail = ("block",)
+    real = client._sleep
+    client._sleep = lambda seconds: (setattr(state, "fail", ()) if site.calls else None, real(seconds))
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("a")
+    assert "403" in state.blocked()
+
+
+def test_nothing_is_sent_when_the_block_cannot_be_read(broken, search):
+    client, site, state = broken
+    state.fail = ("_value",)
+    with pytest.raises(search.RhythmVerseError):
+        client.search("a")
+    assert site.calls == []
+
+
+def test_an_end_that_cannot_be_saved_makes_the_next_request_wait_in_full(broken, search):
+    client, site, state = broken
+    state.fail = ("mark",)
+    client.search("a")
+    state.fail = ()
+    client.search("b")
+    started, ended = site.calls[0]["start"], site.calls[0]["end"]
+    assert site.calls[1]["start"] == started + search.TIMEOUT_SECONDS + 5.0 > ended + 5.0
+
+
+def test_a_slow_drip_answer_is_cut_off(search, monkeypatch):
+    class Drip(io.BytesIO):
+        status, headers = 200, {}
+
+        def read1(self, *args):
+            threading.Event().wait(0.02)
+            return b"x"
+
+    monkeypatch.setattr(search, "TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(search._opener, "open", lambda request, timeout: Drip())
+    with pytest.raises(OSError):
+        search.http_post("http://127.0.0.1/", b"", {})
+
+
+def test_ps3_records_without_file_data_still_lead_to_the_other_formats(make, load):
+    bare = {"status": "success", "data": {"songs": [{"data": {"title": "x"}}]}}
+    client, site = make(rb3ps3=bare, rb3=load("rb3_alice_in_chains.json"))
+    assert len(client.search("a")) == 4

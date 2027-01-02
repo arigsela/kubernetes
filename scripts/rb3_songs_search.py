@@ -44,7 +44,8 @@ person has looked at the site and run `rb3_songs.py clear-block`.
 agentgateway starts one process per MCP session, so FileState shares all of that between
 processes: the pace, the cache and the block are in the service's SQLite file, and a lock
 file beside it (<db>.search-lock) is held for the length of a request. The system drops
-that lock when a process dies. No database transaction is open during a request, so the
+that lock when a process dies, and the next request then also waits out the longest time the
+dead one could still be running. No database transaction is open during a request, so the
 worker API never waits for the site. MemoryState keeps the same things for one process.
 """
 from __future__ import annotations
@@ -67,10 +68,13 @@ USER_AGENT = "rb3-songs-search/0.1 (automated client)"
 MIN_INTERVAL_SECONDS = 5.0
 CACHE_SECONDS = 24 * 3600
 CACHE_ENTRIES = 500
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = 30  # for each network step, and for reading the whole answer
 QUEUE_SECONDS = 60
 MAX_BYTES = 5_000_000
 MAX_QUERY = 200
+MAX_TEXT = 200
+MAX_URL = 2000
+BLOCK_SAVE_TRIES = 3
 RESULTS = 25
 
 DIFFICULTIES = (("e", "easy"), ("m", "medium"), ("h", "hard"), ("x", "expert"))
@@ -86,7 +90,8 @@ CHALLENGE = re.compile(
 REFUSAL = re.compile(
     r"captcha|\b(?:log(?:ged)?|sign(?:ed)?)[ -]?in\b|unauthori[sz]ed|not authori[sz]ed|forbidden"
     r"|access denied|\bhuman\b|\bbanned\b|\bblocked\b|too many requests|rate.?limit"
-    r"|\b(?:401|403|429)\b", re.I)
+    r'|"code": "?(?:401|403|429)\b', re.I)
+REASON_KEYS = ("error", "message", "msg", "reason", "code")
 DATABASE_ERROR = re.compile(r"sqlstate|mysql|mariadb", re.I)
 FILE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,63}")
 
@@ -117,7 +122,11 @@ def http_post(url, body, headers):
     with response:
         kind = response.headers.get("Content-Type") or ""
         try:
-            data = response.read(MAX_BYTES + 1)
+            data, deadline = b"", time.monotonic() + TIMEOUT_SECONDS
+            while len(data) <= MAX_BYTES and (chunk := response.read1(65536)):
+                data += chunk
+                if time.monotonic() > deadline:
+                    raise TimeoutError("the answer took too long")
         except (OSError, http.client.HTTPException):
             # A refusal must not pass for a network fault.
             if response.status == 200:
@@ -133,7 +142,7 @@ class MemoryState:
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._last = self._blocked = None
+        self._last = self._started = self._blocked = None
         self._cache = {}
 
     @contextlib.contextmanager
@@ -148,8 +157,14 @@ class MemoryState:
     def last(self):
         return self._last
 
+    def started(self):
+        return self._started
+
+    def start(self, now):
+        self._started = now
+
     def mark(self, now):
-        self._last = now
+        self._last, self._started = now, None
 
     def blocked(self):
         return self._blocked
@@ -212,12 +227,23 @@ class FileState:
         return row[0] if row else None
 
     def last(self):
+        """When the last finished request ended."""
         value = self._value("last_request_at")
         return float(value) if value else None
+
+    def started(self):
+        """When a request began that nobody recorded the end of, or None."""
+        value = self._value("request_started_at")
+        return float(value) if value else None
+
+    def start(self, now):
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO search_state VALUES ('request_started_at', ?)", (repr(now),))
 
     def mark(self, now):
         with self._db() as db:
             db.execute("INSERT OR REPLACE INTO search_state VALUES ('last_request_at', ?)", (repr(now),))
+            db.execute("DELETE FROM search_state WHERE key = 'request_started_at'")
 
     def blocked(self):
         return self._value("blocked")
@@ -279,20 +305,43 @@ class RhythmVerse:
         found = self._state.get(_key(fmt, text), self._clock())
         if found is not None:
             return found
-        blocked = self._unsaved_block or self._state.blocked()
+        unsaved = self._unsaved_block
+        if unsaved:
+            self._save_block(unsaved)
+        blocked = unsaved or self._state.blocked()
         if blocked:
             raise RhythmVerseBlocked(blocked)
         try:
             found = _parse(*self._post(fmt, text))
         except RhythmVerseBlocked as error:
-            try:
-                self._state.block(str(error), self._clock())
-            except sqlite3.Error:
-                self._unsaved_block = str(error)
+            self._save_block(str(error))
             raise
         with contextlib.suppress(sqlite3.Error):
             self._state.put(_key(fmt, text), found, self._clock())
         return found
+
+    def _save_block(self, reason):
+        """Record a block for every process; until that works, this client keeps it and tries again."""
+        self._unsaved_block = reason
+        for attempt in range(BLOCK_SAVE_TRIES):
+            if attempt:
+                self._sleep(1)
+            with contextlib.suppress(sqlite3.Error):
+                self._state.block(reason, self._clock())
+                self._unsaved_block = None
+                return
+
+    def _wait(self):
+        now, started, last = self._clock(), self._state.started(), self._state.last()
+        if started is not None:
+            # Its process died or could not save the end, and the site may still be working on it.
+            longest = TIMEOUT_SECONDS + MIN_INTERVAL_SECONDS
+            wait = max(MIN_INTERVAL_SECONDS, min(started + longest - now, longest))
+        else:
+            last = self._born if last is None else last
+            wait = min(last + MIN_INTERVAL_SECONDS - now, MIN_INTERVAL_SECONDS)
+        if wait > 0:
+            self._sleep(wait)
 
     def _post(self, fmt, text):
         body = urllib.parse.urlencode({
@@ -300,22 +349,16 @@ class RhythmVerse:
             "data_type": "full", "text": text, "page": 1, "records": RESULTS}).encode()
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json",
                    "Content-Type": "application/x-www-form-urlencoded"}
-        last = self._state.last()
-        last = self._born if last is None else last
-        wait = min(last + MIN_INTERVAL_SECONDS - self._clock(), MIN_INTERVAL_SECONDS)
-        if wait > 0:
-            self._sleep(wait)
-        # Recorded before sending too, so a process killed mid-request still counts.
-        self._state.mark(self._clock())
+        self._wait()
+        self._state.start(self._clock())
         try:
             return self._transport(f"{BASE}/api/{fmt}/songfiles/search/live", body, headers)
         except Exception as error:
             raise RhythmVerseError("RhythmVerse could not be reached") from error
         finally:
-            try:
+            # If this fails, the start stays recorded and the next request waits longer.
+            with contextlib.suppress(sqlite3.Error):
                 self._state.mark(self._clock())
-            except sqlite3.Error:
-                self._sleep(MIN_INTERVAL_SECONDS)
 
 
 def _key(fmt, text):
@@ -338,7 +381,8 @@ def _parse(status, content_type, body):
     if refused or 300 <= status < 400:
         raise RhythmVerseBlocked(f"RhythmVerse refused the request (HTTP {status})")
     if status >= 400:
-        kind = RhythmVerseBlocked if CHALLENGE.search(text) else RhythmVerseError
+        challenged = CHALLENGE.search(text) and not DATABASE_ERROR.search(text)
+        kind = RhythmVerseBlocked if challenged else RhythmVerseError
         raise kind(f"RhythmVerse answered HTTP {status}")
     try:
         answer = json.loads(text)
@@ -349,7 +393,7 @@ def _parse(status, content_type, body):
     if status != 200 or not isinstance(answer, dict):
         raise RhythmVerseError(f"RhythmVerse sent an unexpected answer (HTTP {status})")
     if answer.get("status") != "success":
-        reason = json.dumps({key: answer[key] for key in answer if key != "data"})
+        reason = json.dumps({key: answer[key] for key in REASON_KEYS if key in answer})
         refused = REFUSAL.search(reason) and not DATABASE_ERROR.search(reason)
         kind = RhythmVerseBlocked if refused else RhythmVerseError
         raise kind(f"RhythmVerse reported an error: {reason[:200]}")
@@ -359,9 +403,10 @@ def _parse(status, content_type, body):
         return []
     if not isinstance(songs, list):
         raise RhythmVerseError("RhythmVerse sent songs in an unexpected shape")
-    usable = [s for s in songs if isinstance(s, dict) and isinstance(s.get("file"), dict)
-              and FILE_ID.fullmatch(_text(s["file"].get("file_id")) or "")]
-    found = [_candidate(s) for s in usable]
+    records = [s for s in songs if isinstance(s, dict) and isinstance(s.get("file"), dict)]
+    if not records and all(isinstance(s, dict) for s in songs):
+        return []
+    found = [_candidate(s) for s in records if FILE_ID.fullmatch(_text(s["file"].get("file_id")) or "")]
     if not found:
         raise RhythmVerseError("RhythmVerse sent no usable song record")
     return found
@@ -433,20 +478,19 @@ def _ps3_pkg(record):
     fmt = _text(record.get("gameformat"))
     if fmt != "rb3ps3":
         return False if fmt else None
-    return True if (_text(record.get("file_name")) or "").lower().endswith(".pkg") else None
+    return True if str(record.get("file_name")).lower().endswith(".pkg") else None
 
 
 def _download_url(raw):
     if not isinstance(raw, str):
         return None
-    try:
+    url = ""
+    with contextlib.suppress(UnicodeEncodeError):
         if raw.startswith("/") and not raw.startswith("//"):
-            return BASE + urllib.parse.quote(raw, safe="/")
-        if re.match(r"https?://[^/\s]", raw, re.I):
-            return urllib.parse.quote(raw, safe="%/:?#[]@!$&'()*+,;=~")
-    except UnicodeEncodeError:
-        pass
-    return None
+            url = BASE + urllib.parse.quote(raw, safe="/")
+        elif re.match(r"https?://[^/\s]", raw, re.I):
+            url = urllib.parse.quote(raw, safe="%/:?#[]@!$&'()*+,;=~")
+    return url if 0 < len(url) <= MAX_URL else None
 
 
 def _date(raw):
@@ -469,4 +513,6 @@ def _int(value):
 def _text(value):
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
-    return value if isinstance(value, str) and value else None
+    if not isinstance(value, str) or not value:
+        return None
+    return value[:MAX_TEXT].encode("utf-8", "replace").decode()

@@ -190,3 +190,12 @@ def test_audio_types(make, load, raw, name, multitrack):
     client, _ = make(rb3ps3=edited(load, audio_type=raw))
     song = client.search("x")[0]
     assert (song["audio_type"], song["multitrack"]) == (name, multitrack)
+
+
+def test_site_text_is_cut_and_made_valid(make, load):
+    client, _ = make(rb3ps3=edited(load, file_title="T" * 5000, file_artist="A\ud800B", file_name="n" * 5000 + ".pkg",
+                                  download_url="/" + "d" * 5000 + ".pkg"))
+    song = client.search("x")[0]
+    assert len(song["title"]) == 200 and song["artist"] == "A?B"
+    assert len(song["file_name"]) == 200 and song["has_ps3_pkg"] is True
+    assert song["download_url"] is None

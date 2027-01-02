@@ -94,6 +94,9 @@ BAD = {
     "home domain in capitals": "https://ARGOCD.ARIGSELA.COM/1.pkg",
     "lan name": "https://nas.lan/1.pkg",
     "router name": "https://router.home.arpa/1.pkg",
+    "router box": "https://fritz.box/1.pkg",
+    "router label": "https://gw.router/1.pkg",
+    "default namespace": "https://kubernetes.default/1.pkg",
     "trailing dot": "https://files.example./1.pkg",
     "credentials": "https://user:pw@files.example/1.pkg",
     "other port": "https://files.example:8443/1.pkg",
@@ -148,3 +151,10 @@ def test_a_recorded_block_reaches_the_agent_through_the_real_process(tmp_path):
                          env={**os.environ, "DB_PATH": str(db), "https_proxy": "http://127.0.0.1:9"})
     result = json.loads(run.stdout)["result"]
     assert result["isError"] and "HTTP 403" in result["content"][0]["text"]
+
+
+def test_the_sites_own_words_stay_out_of_the_log(store, capsys):
+    call(store, search.RhythmVerseBlocked("RhythmVerse reported an error: see https://secret-host/1.pkg"), query="x")
+    call(store, search.RhythmVerseError("RhythmVerse reported an error: see https://secret-host/1.pkg"), query="x")
+    logged = capsys.readouterr().err
+    assert "search_blocked" in logged and "search_failed" in logged and "secret-host" not in logged

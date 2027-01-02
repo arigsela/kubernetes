@@ -68,7 +68,7 @@ MAX_ATTEMPTS = 3
 MAX_MATCHES = 3
 # Names that lead into a home or cluster network, and our own domain, which resolves to the homelab.
 INTERNAL = {"arigsela.com", "localhost", "local", "internal", "intranet", "private", "corp", "home", "lan", "localdomain",
-            "svc", "cluster", "arpa", "test", "invalid", "onion"}
+            "svc", "cluster", "default", "box", "router", "arpa", "test", "invalid", "onion"}
 # RhythmVerse's Rock Band 3 list. No address there carries search text, so a person types it in.
 BROWSE_PAGE = "https://rhythmverse.co/songfiles/game/rb3"
 
