@@ -462,7 +462,7 @@ jobs:
         run: python scripts/gen-alert-demo-configmap.py --check --repo-root .
 
   # The Rock Band song request queue (§T.156): the worker API is a contract shared with the gaming PC.
-  # See tests/rb3_songs/ and scripts/gen-rb3-songs-configmap.py.
+  # See tests/rb3_songs/, tests/rb3_songs_search/ (the RhythmVerse client) and scripts/gen-rb3-songs-configmap.py.
   rb3-songs-validate:
     runs-on: ubuntu-latest
     steps:
@@ -475,7 +475,9 @@ jobs:
         run: pip install pyyaml==6.0.3 pytest==8.3.3
       - name: Run rb3-songs tests
         run: python -m pytest tests/rb3_songs/ -q
-      - name: Check the rb3-songs ConfigMap is in sync with the script
+      - name: Run rb3-songs search tests
+        run: python -m pytest tests/rb3_songs_search/ -q
+      - name: Check the rb3-songs ConfigMap is in sync with the scripts
         run: python scripts/gen-rb3-songs-configmap.py --check --repo-root .
 
   # Taskboard, the bug investigator's target app (§T.145): two locked-down Deployments on one code

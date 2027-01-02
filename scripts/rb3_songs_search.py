@@ -1,6 +1,6 @@
 """Search RhythmVerse for Rock Band 3 charts. Standard library only.
 
-`search_rhythmverse(query)` returns a list of candidates. The query must be a song
+`RhythmVerse(FileState(db_path)).search(query)` returns a list of candidates. The query must be a song
 title OR an artist, spelled and punctuated as on the site. The site matches the text
 literally against one field at a time: "Don't Stop Dancing" finds the song, but
 "Don't Stop Dancing Creed" and "dont stop dancing" find nothing. Only the 25 most
@@ -31,29 +31,36 @@ What the fields mean (None always means unknown):
                   site has no chart data for the file.
   pitched_vocals  False when vocals are unpitched or not charted.
   pro_drums       True or None, never False: the flag was 0 on every record sampled.
-  ps3_pkg         True for a PS3 file named *.pkg, None for a PS3 file named otherwise.
+  has_ps3_pkg     True for a PS3 file named *.pkg, None for a PS3 file named otherwise.
+  updated_at      the date of the last update, YYYY-MM-DD.
   download_url    absolute and percent-encoded; may point at another host. This module
                   never opens it.
 
 Limits, enforced here: one request at a time, five seconds from the end of one request
 to the start of the next, answers cached for a day, an honest User-Agent, no login. A
-block, CAPTCHA or sign-in raises RhythmVerseBlocked, and the client then sends nothing
-more until the process restarts, so a person can look first. The limits hold within one
-process: run one.
+block, CAPTCHA or sign-in raises RhythmVerseBlocked, and nothing more is sent until a
+person has looked at the site and run `rb3_songs.py clear-block`.
+
+agentgateway starts one process per MCP session, so FileState shares all of that between
+processes: the pace, the cache and the block are in the service's SQLite file, and a lock
+file beside it (<db>.search-lock) is held for the length of a request. The system drops
+that lock when a process dies. No database transaction is open during a request, so the
+worker API never waits for the site. MemoryState keeps the same things for one process.
 """
 from __future__ import annotations
 
-import copy
+import contextlib
 import datetime as _dt
+import fcntl
 import http.client
 import json
 import re
+import sqlite3
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import OrderedDict
 
 BASE = "https://rhythmverse.co"
 USER_AGENT = "rb3-songs-search/0.1 (automated client)"
@@ -61,6 +68,7 @@ MIN_INTERVAL_SECONDS = 5.0
 CACHE_SECONDS = 24 * 3600
 CACHE_ENTRIES = 500
 TIMEOUT_SECONDS = 30
+QUEUE_SECONDS = 60
 MAX_BYTES = 5_000_000
 MAX_QUERY = 200
 RESULTS = 25
@@ -120,39 +128,171 @@ def http_post(url, body, headers):
         return response.status, kind, data
 
 
-class RhythmVerse:
-    """One paced, caching client. Share a single instance per process."""
+class MemoryState:
+    """The pace, the cache and the block for one process. The service uses FileState."""
 
-    def __init__(self, transport=http_post, clock=time.monotonic, sleep=time.sleep):
-        self._transport, self._clock, self._sleep = transport, clock, sleep
+    def __init__(self):
         self._lock = threading.Lock()
-        # Counting from start-up keeps a restart from breaking the interval.
-        self._last_end = clock()
-        self._cache = OrderedDict()
-        self._blocked = None
+        self._last = self._blocked = None
+        self._cache = {}
+
+    @contextlib.contextmanager
+    def hold(self, seconds):
+        if not self._lock.acquire(timeout=seconds):
+            raise RhythmVerseError("the search is busy with earlier requests")
+        try:
+            yield
+        finally:
+            self._lock.release()
+
+    def last(self):
+        return self._last
+
+    def mark(self, now):
+        self._last = now
+
+    def blocked(self):
+        return self._blocked
+
+    def block(self, reason, now):
+        self._blocked = reason
+
+    def clear_block(self):
+        reason, self._blocked = self._blocked, None
+        return reason
+
+    def get(self, key, now):
+        stored_at, data = self._cache.get(key, (0, None))
+        return json.loads(data) if data and 0 <= now - stored_at < CACHE_SECONDS else None
+
+    def put(self, key, found, now):
+        self._cache.pop(key, None)
+        self._cache[key] = (now, json.dumps(found))
+        while len(self._cache) > CACHE_ENTRIES:
+            del self._cache[next(iter(self._cache))]
+
+
+class FileState:
+    """The same, shared by every process that uses one SQLite file."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        with self._db() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS search_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS search_cache"
+                       " (key TEXT PRIMARY KEY, data TEXT NOT NULL, stored_at REAL NOT NULL)")
+
+    @contextlib.contextmanager
+    def _db(self):
+        db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+            db.execute("COMMIT")
+        finally:
+            db.close()  # without a COMMIT this rolls back
+
+    @contextlib.contextmanager
+    def hold(self, seconds):
+        deadline = time.monotonic() + seconds
+        with open(self.path + ".search-lock", "a") as handle:
+            while True:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise RhythmVerseError("the search is busy with earlier requests") from None
+                    time.sleep(0.05)
+            yield
+
+    def _value(self, key):
+        with self._db() as db:
+            row = db.execute("SELECT value FROM search_state WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def last(self):
+        value = self._value("last_request_at")
+        return float(value) if value else None
+
+    def mark(self, now):
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO search_state VALUES ('last_request_at', ?)", (repr(now),))
+
+    def blocked(self):
+        return self._value("blocked")
+
+    def block(self, reason, now):
+        when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now))
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO search_state VALUES ('blocked', ?)", (f"{reason}, {when}",))
+
+    def clear_block(self):
+        """Forget a recorded block and return its reason, or None when there was none."""
+        with self._db() as db:
+            row = db.execute("SELECT value FROM search_state WHERE key = 'blocked'").fetchone()
+            db.execute("DELETE FROM search_state WHERE key = 'blocked'")
+        return row[0] if row else None
+
+    def get(self, key, now):
+        with self._db() as db:
+            row = db.execute("SELECT data FROM search_cache WHERE key = ? AND stored_at > ? AND stored_at <= ?",
+                             (key, now - CACHE_SECONDS, now)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put(self, key, found, now):
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO search_cache VALUES (?, ?, ?)", (key, json.dumps(found), now))
+            db.execute("DELETE FROM search_cache WHERE stored_at <= ? OR key NOT IN"
+                       " (SELECT key FROM search_cache ORDER BY stored_at DESC, rowid DESC LIMIT ?)",
+                       (now - CACHE_SECONDS, CACHE_ENTRIES))
+
+
+class RhythmVerse:
+    """A paced, caching client. Every client of one state shares its limits."""
+
+    def __init__(self, state, transport=http_post, clock=time.time, sleep=time.sleep):
+        self._state, self._transport, self._clock, self._sleep = state, transport, clock, sleep
+        self._born = clock()
+        self._unsaved_block = None
 
     def search(self, query):
         text = _clean_query(query)
-        with self._lock:
-            return self._find("rb3ps3", text) or self._find("rb3", text)
+        try:
+            found = self._cached(text)
+            if found is None:
+                with self._state.hold(QUEUE_SECONDS):
+                    found = self._cached(text)
+                    if found is None:
+                        found = self._find("rb3ps3", text) or self._find("rb3", text)
+            return found
+        except (sqlite3.Error, OSError) as error:
+            raise RhythmVerseError("the search could not use its database") from error
+
+    def _cached(self, text):
+        """The stored answer, or None when a request is needed."""
+        found = self._state.get(_key("rb3ps3", text), self._clock())
+        return found or (None if found is None else self._state.get(_key("rb3", text), self._clock()))
 
     def _find(self, fmt, text):
-        key = (fmt, text.casefold())
-        hit = self._cache.get(key)
-        if hit and self._clock() - hit[0] < CACHE_SECONDS:
-            return copy.deepcopy(hit[1])
-        if self._blocked:
-            raise RhythmVerseBlocked(self._blocked)
+        """One format's answer, from the cache or the site. Call it only while holding the lock."""
+        found = self._state.get(_key(fmt, text), self._clock())
+        if found is not None:
+            return found
+        blocked = self._unsaved_block or self._state.blocked()
+        if blocked:
+            raise RhythmVerseBlocked(blocked)
         try:
             found = _parse(*self._post(fmt, text))
         except RhythmVerseBlocked as error:
-            self._blocked = str(error)
+            try:
+                self._state.block(str(error), self._clock())
+            except sqlite3.Error:
+                self._unsaved_block = str(error)
             raise
-        self._cache.pop(key, None)
-        self._cache[key] = (self._clock(), found)
-        while len(self._cache) > CACHE_ENTRIES:
-            self._cache.popitem(last=False)
-        return copy.deepcopy(found)
+        with contextlib.suppress(sqlite3.Error):
+            self._state.put(_key(fmt, text), found, self._clock())
+        return found
 
     def _post(self, fmt, text):
         body = urllib.parse.urlencode({
@@ -160,15 +300,26 @@ class RhythmVerse:
             "data_type": "full", "text": text, "page": 1, "records": RESULTS}).encode()
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json",
                    "Content-Type": "application/x-www-form-urlencoded"}
-        wait = self._last_end + MIN_INTERVAL_SECONDS - self._clock()
+        last = self._state.last()
+        last = self._born if last is None else last
+        wait = min(last + MIN_INTERVAL_SECONDS - self._clock(), MIN_INTERVAL_SECONDS)
         if wait > 0:
             self._sleep(wait)
+        # Recorded before sending too, so a process killed mid-request still counts.
+        self._state.mark(self._clock())
         try:
             return self._transport(f"{BASE}/api/{fmt}/songfiles/search/live", body, headers)
         except Exception as error:
-            raise RhythmVerseError(f"RhythmVerse could not be reached: {error}") from error
+            raise RhythmVerseError("RhythmVerse could not be reached") from error
         finally:
-            self._last_end = self._clock()
+            try:
+                self._state.mark(self._clock())
+            except sqlite3.Error:
+                self._sleep(MIN_INTERVAL_SECONDS)
+
+
+def _key(fmt, text):
+    return f"{fmt} {text.casefold()}"
 
 
 def _clean_query(query):
@@ -198,7 +349,7 @@ def _parse(status, content_type, body):
     if status != 200 or not isinstance(answer, dict):
         raise RhythmVerseError(f"RhythmVerse sent an unexpected answer (HTTP {status})")
     if answer.get("status") != "success":
-        reason = json.dumps(answer)
+        reason = json.dumps({key: answer[key] for key in answer if key != "data"})
         refused = REFUSAL.search(reason) and not DATABASE_ERROR.search(reason)
         kind = RhythmVerseBlocked if refused else RhythmVerseError
         raise kind(f"RhythmVerse reported an error: {reason[:200]}")
@@ -206,12 +357,13 @@ def _parse(status, content_type, body):
     songs = data.get("songs") if isinstance(data, dict) else None
     if songs is False or songs == []:
         return []
-    if not isinstance(songs, list) or not all(
-            isinstance(s, dict) and isinstance(s.get("file"), dict) for s in songs):
+    if not isinstance(songs, list):
         raise RhythmVerseError("RhythmVerse sent songs in an unexpected shape")
-    found = [_candidate(s) for s in songs if FILE_ID.fullmatch(_text(s["file"].get("file_id")) or "")]
+    usable = [s for s in songs if isinstance(s, dict) and isinstance(s.get("file"), dict)
+              and FILE_ID.fullmatch(_text(s["file"].get("file_id")) or "")]
+    found = [_candidate(s) for s in usable]
     if not found:
-        raise RhythmVerseError("RhythmVerse sent songs without a usable file_id")
+        raise RhythmVerseError("RhythmVerse sent no usable song record")
     return found
 
 
@@ -241,11 +393,11 @@ def _candidate(song):
         "multitrack": None if audio is None else audio == "multitrack",
         "downloads": _int(record.get("downloads")),
         "format": _text(record.get("gameformat")),
-        "ps3_pkg": _ps3_pkg(record),
+        "has_ps3_pkg": _ps3_pkg(record),
         "file_name": _text(record.get("file_name")),
         "source_page": f"{BASE}/songfile/{file_id}",
         "download_url": _download_url(record.get("download_url")),
-        "updated": _date(record.get("update_date")),
+        "updated_at": _date(record.get("update_date")),
     }
 
 
@@ -318,16 +470,3 @@ def _text(value):
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
     return value if isinstance(value, str) and value else None
-
-
-_client = None
-_client_lock = threading.Lock()
-
-
-def search_rhythmverse(query):
-    """Search by title or by artist, through the one client this process shares."""
-    global _client
-    with _client_lock:
-        if _client is None:
-            _client = RhythmVerse()
-    return _client.search(query)

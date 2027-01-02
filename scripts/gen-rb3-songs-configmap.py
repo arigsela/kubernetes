@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Generate base-apps/rb3-songs/code-configmap.yaml from scripts/rb3_songs.py.
+"""Generate base-apps/rb3-songs/code-configmap.yaml from scripts/rb3_songs.py and
+rb3_songs_search.py.
 
     ./scripts/gen-rb3-songs-configmap.py            # regenerate
     ./scripts/gen-rb3-songs-configmap.py --check    # CI: fail if stale
 
-The alert-demo pattern (gen-alert-demo-configmap.py): the pod runs the one tested file from a
+The alert-demo pattern (gen-alert-demo-configmap.py): the pod runs the tested files from a
 ConfigMap on a plain python image. There is no Deployment yet; when it lands, this generator also
 has to keep its checksum/code annotation, so a code change rolls the pod.
 """
@@ -17,12 +18,12 @@ from pathlib import Path
 
 import yaml
 
-SOURCES = {"rb3_songs.py": "scripts/rb3_songs.py"}
+SOURCES = {"rb3_songs.py": "scripts/rb3_songs.py", "rb3_songs_search.py": "scripts/rb3_songs_search.py"}
 OUT = "base-apps/rb3-songs/code-configmap.yaml"
 
 HEADER = """\
 ---
-# GENERATED, do not edit. Source: scripts/rb3_songs.py (§T.156, tests/rb3_songs/).
+# GENERATED, do not edit. Source: scripts/rb3_songs.py, rb3_songs_search.py (§T.156, tests/rb3_songs*/).
 # Regenerate: ./scripts/gen-rb3-songs-configmap.py
 """
 

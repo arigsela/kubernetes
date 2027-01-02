@@ -78,10 +78,16 @@ def clock():
     return FakeClock()
 
 
+@pytest.fixture(params=["memory", "file"])
+def state(request, search, tmp_path):
+    """Every client test runs on both: the shared one must behave like the simple one."""
+    return search.MemoryState() if request.param == "memory" else search.FileState(tmp_path / "songs.db")
+
+
 @pytest.fixture
-def make(search, clock):
+def make(search, clock, state):
     def _make(duration=0.0, **answers):
         site = FakeSite(clock, answers, duration)
-        return search.RhythmVerse(transport=site, clock=clock, sleep=clock.sleep), site
+        return search.RhythmVerse(state, transport=site, clock=clock, sleep=clock.sleep), site
 
     return _make

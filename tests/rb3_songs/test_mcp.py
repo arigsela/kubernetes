@@ -1,4 +1,4 @@
-"""The agent's four tools: name matching, duplicate requests, and the MCP stdio protocol."""
+"""The agent's tools: name matching, duplicate requests, and the MCP stdio protocol."""
 import io
 import json
 import os
@@ -189,12 +189,12 @@ def call(server, name, **args):
 
 @pytest.fixture
 def server(store):
-    return rb3.McpServer(store, out=io.StringIO())
+    return rb3.McpServer(store, None, out=io.StringIO())
 
 
-def test_the_server_offers_exactly_the_four_tools(server):
+def test_the_server_offers_exactly_its_five_tools(server):
     tools = rpc(server, "tools/list")["result"]["tools"]
-    assert [t["name"] for t in tools] == ["check_library", "create_job", "get_job", "list_jobs"]
+    assert [t["name"] for t in tools] == ["check_library", "search_rhythmverse", "create_job", "get_job", "list_jobs"]
     assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
     assert "download_url" not in json.dumps(tools)
 
@@ -215,7 +215,7 @@ def test_a_request_through_the_tools(server, store):
     ("create_job", {"title": "x", "artist": "y", "download_url": "https://evil.example/x.pkg"}),
     ("create_job", {"title": "x" * 300, "artist": "y"}), ("create_job", {"title": 5, "artist": "y"}),
     ("check_library", {"title": "x"}), ("get_job", {"id": "job_0404"}), ("get_job", {"id": 5}), ("get_job", {}),
-    ("list_jobs", {"status": "lost"}), ("list_jobs", {"status": ["queued"]}), ("search", {}),
+    ("list_jobs", {"status": "lost"}), ("list_jobs", {"status": ["queued"]}), ("search", {}), ("search_rhythmverse", {}),
 ])
 def test_bad_calls_are_tool_errors_and_create_nothing(server, store, name, args):
     error, message = call(server, name, **args)

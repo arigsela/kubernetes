@@ -42,12 +42,12 @@ def test_a_ps3_candidate_is_complete(ps3):
         "multitrack": True,
         "downloads": 13,
         "format": "rb3ps3",
-        "ps3_pkg": True,
+        "has_ps3_pkg": True,
         "file_name": "NonEntity-Live-RB3DX-EU-1.0.pkg",
         "source_page": "https://rhythmverse.co/songfile/6e15d7481c8b462490fd700cdefd606e",
         "download_url": "https://rhythmverse.co/download_file/example-charter-1/"
                         "6e15d7481c8b462490fd700cdefd606e/NonEntity-Live-RB3DX-EU-1.0.pkg",
-        "updated": "2026-12-20",
+        "updated_at": "2026-12-20",
     }
 
 
@@ -68,7 +68,7 @@ def test_missing_chart_data_is_unknown_not_absent(ps3):
 
 
 def test_a_false_update_date_is_unknown(ps3):
-    assert ps3["Die Young"]["updated"] is None
+    assert ps3["Die Young"]["updated_at"] is None
 
 
 def test_spaces_in_a_relative_download_path_are_encoded(ps3):
@@ -103,11 +103,11 @@ def test_pro_drums_is_true_or_unknown(make, load, flag, want):
 
 def test_a_ps3_file_without_a_pkg_name_is_unknown(make, load):
     client, _ = make(rb3ps3=edited(load, file_name="song.zip"))
-    assert client.search("x")[0]["ps3_pkg"] is None
+    assert client.search("x")[0]["has_ps3_pkg"] is None
 
 
 def test_xbox_files_have_no_ps3_pkg(xbox):
-    assert {c["ps3_pkg"] for c in xbox.values()} == {False}
+    assert {c["has_ps3_pkg"] for c in xbox.values()} == {False}
 
 
 def test_a_chart_without_vocals_is_not_pitched(xbox):
