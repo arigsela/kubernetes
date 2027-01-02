@@ -192,19 +192,30 @@ PAGE = {"principal": "cluster.local/ns/rb3-songs/sa/rb3-songs-page", "token": f"
 ONE_AGENT = {"port": "8083", "method": "POST", "path": "/agents/kagent/rb3-song-request"}
 
 
-def _denied(caller, request):
-    """Istio's rules: sources are ORed, operations are ORed, the fields of one entry are ANDed."""
+TCP_FIELDS = {"principals", "ports", "notPorts"}
+
+
+def _denied(caller, request, tcp=False):
+    """Istio's rules: sources are ORed, operations are ORed, the fields of one entry are ANDed. On a
+    connection the waypoint handles as TCP, a DENY drops the HTTP-only fields, so they match everyone."""
     policy = one("base-apps/kagent/authorization-policy.yaml", "AuthorizationPolicy", "rb3-songs-page-one-agent")["spec"]
     assert policy["action"] == "DENY" and policy["targetRefs"] == [
         {"group": "gateway.networking.k8s.io", "kind": "Gateway", "name": "kagent-waypoint"}]
-    (rule,) = policy["rules"]
-    assert set(rule) == {"from", "to"}
+    assert all(set(rule) == {"from", "to"} for rule in policy["rules"])
     names = {"principals": caller.get("principal"), "requestPrincipals": caller.get("token")}
     values = {"notPorts": request["port"], "notMethods": request["method"], "notPaths": request["path"]}
-    for entry in rule["from"]:
-        assert all("*" not in v for listed in entry["source"].values() for v in listed), "no wildcard caller"
-    return (any(all(names[k] in listed for k, listed in e["source"].items()) for e in rule["from"])
-            and any(all(values[k] not in listed for k, listed in e["operation"].items()) for e in rule["to"]))
+    sources = [e["source"] for rule in policy["rules"] for e in rule["from"]]
+    assert all("*" not in v for source in sources for listed in source.values() for v in listed), "no wildcard caller"
+
+    def fields(entry):
+        return [(k, listed) for k, listed in entry.items() if not tcp or k in TCP_FIELDS]
+
+    def allowed(operation):
+        return all(values[k] not in listed if k.startswith("not") else request["port"] in listed
+                   for k, listed in fields(operation))
+
+    return any(any(all(names[k] in listed for k, listed in fields(e["source"])) for e in rule["from"])
+               and any(allowed(e["operation"]) for e in rule["to"]) for rule in policy["rules"])
 
 
 def test_the_song_page_may_post_to_its_agent_and_nothing_else():
@@ -215,6 +226,7 @@ def test_the_song_page_may_post_to_its_agent_and_nothing_else():
         assert _denied(PAGE, ONE_AGENT | change), change
     for half in ({"principal": PAGE["principal"]}, {"token": PAGE["token"]}):
         assert _denied(half, ONE_AGENT | {"path": "/agents/kagent/k8s-agent"}), half
+        assert _denied(half, ONE_AGENT | {"method": "GET"}) and not _denied(half, ONE_AGENT), half
 
 
 def test_the_song_page_rule_touches_no_other_caller():
@@ -231,3 +243,6 @@ def test_the_song_page_rule_touches_no_other_caller():
         for request in (ONE_AGENT, {"port": "8083", "method": "GET", "path": "/agents/kagent/k8s-agent"},
                         {"port": "8084", "method": "POST", "path": "/mcp"}):
             assert not _denied(caller, request), (caller, request)
+        # Opaque or TLS traffic to the tool servers. On 8083 kagent-controller-deny-agent-header already refuses it.
+        assert not _denied(caller, {"port": "8084", "method": None, "path": None}, tcp=True), caller
+    assert _denied(PAGE, {"port": "8084", "method": None, "path": None}, tcp=True)

@@ -1,7 +1,9 @@
 """The family's request page (§T.156, §V.116): what an open page on the home network may do."""
 import json
 import re
+import subprocess
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -198,10 +200,16 @@ def test_an_answer_about_a_budget_is_still_an_answer(site, agent):
 # ---- what the page gives away
 
 
-@pytest.mark.parametrize("url", ["https://files.example/1.pkg?sig=a", "www.files.example/1.pkg", "files.example/a/1.pkg"])
+@pytest.mark.parametrize("url", ["https://files.example/1.pkg?sig=a", "www.files.example/1.pkg", "files.example/a/1.pkg",
+                                 "files.example.com:443/x", "files.example.com?id=5", "https%3A%2F%2Ffiles.example%2F1"])
 def test_an_answer_never_shows_a_url(site, agent, url):
     agent.reply = task(f"Queued from {url} now.\nDone.")
     assert site.answer(site.ask()[1]["id"])["text"] == "Queued from (link) now. Done."
+
+
+def test_an_artist_with_dots_is_not_a_link(site, agent):
+    agent.reply = task('"Boom" by will.i.am is queued, like AC/DC and R.E.M.')
+    assert site.answer(site.ask()[1]["id"])["text"] == '"Boom" by will.i.am is queued, like AC/DC and R.E.M.'
 
 
 def test_a_very_long_answer_is_cut(site, agent):
@@ -308,3 +316,31 @@ def test_a_task_handed_back_early_is_waited_for(tmp_path, monkeypatch):
     replies = [{"result": task(None, state="TASK_STATE_WORKING")}, {"result": task("Queued.")["task"]}]
     monkeypatch.setattr(page.a2a, "http_post", lambda *args: replies.pop(0))
     assert page.agent_caller("http://kagent", str(token))("everlong", None).answer == "Queued."
+
+
+def test_one_turn_has_one_deadline(tmp_path, monkeypatch):
+    """Or a slow send and a slow wait together hold one of the two places for twice as long."""
+    token, clock, waits = tmp_path / "token", [0.0], []
+    token.write_text("t")
+
+    def send(*args, **kwargs):
+        clock[0] += 400
+        return task(None, state="TASK_STATE_WORKING")
+
+    def wait(*args, timeout, **kwargs):
+        waits.append(timeout)
+        return task("Queued.")
+
+    monkeypatch.setattr(page.a2a, "send_message", send)
+    monkeypatch.setattr(page.a2a, "wait_for_task", wait)
+    page.agent_caller("http://kagent", str(token), clock=lambda: clock[0])("everlong", None)
+    assert waits == [page.TURN_TIMEOUT - 400]
+
+
+# ---- the browser's side: page.js against a stub of the DOM (needs node, as tests/n8n_bug_investigator does)
+
+
+def test_the_script_survives_reloads_and_a_lost_network():
+    run = subprocess.run(["node", "--test", str(Path(__file__).with_name("page_js.mjs"))], capture_output=True, text=True,
+                         timeout=60)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]

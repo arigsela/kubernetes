@@ -57,7 +57,13 @@ def test_the_newest_twenty_come_first(get, queue):
     ("An adult can get it from https://rhythmverse.co/song/1", "An adult can get it from RhythmVerse"),
     ("https://rhythmverse.co.evil.example/1", "(link)"),
     ("https://rhythmverse.co/dl/1.pkg", "(link)"),
+    ("files.example.com:443/x", "(link)"),
+    ("files.example.com?id=5", "(link)"),
+    ("https%3A%2F%2Ffiles.example%2F1.pkg", "(link)"),
+    ("HTTPSConnectionPool(host='files.example.com', port=443): Max retries exceeded with url: /dl/abc?sig=1",
+     "(link) port=443): Max retries exceeded with url: (link)"),
     ("AC/DC 50% done", "AC/DC 50% done"),
+    ('No PS3 .pkg to install for "Losing My Religion" by R.E.M. today.', 'No PS3 .pkg to install for "Losing My Religion" by R.E.M. today.'),
 ])
 def test_a_message_never_shows_a_url(get, queue, store, message, shown):
     job = queue(1)

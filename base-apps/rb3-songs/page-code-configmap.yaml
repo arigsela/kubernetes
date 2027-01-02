@@ -58,7 +58,7 @@ data:
     KEEP = 3600.0       # seconds an answer or an idle conversation is kept
     JOBS_FRESH = 5.0
     JOB_FIELDS = ("id", "title", "artist", "status", "message", "created_at", "updated_at")
-    LINK = re.compile(r":/?[/\\]|www\.|[/\\].*\.pkg|[a-z0-9-]\.[a-z]{2,}/", re.I)
+    LINK = re.compile(r":/?[/\\]|%2f|www\.|[/\\].*\.pkg|[a-z0-9-]\.[a-z]{2,}(/|:\d|\?\S)", re.I)
 
 
     def hide_links(value: str) -> str:
@@ -111,15 +111,16 @@ data:
         return value
 
 
-    def agent_caller(base: str, token_file: str):
+    def agent_caller(base: str, token_file: str, clock=time.monotonic):
         """call(text, context_id) -> Reply: one turn with the one agent this page may use."""
         endpoint = a2a.resolve_endpoint(base, AGENT)
 
         def call(text: str, context_id: str | None) -> a2a.Reply:
             auth = {"user": None, "token_file": token_file}  # the kubelet rotates it: read on every call
+            end = clock() + TURN_TIMEOUT
             reply = a2a.parse_result(a2a.send_message(endpoint, text, context_id=context_id, timeout=TURN_TIMEOUT, **auth))
             if not reply.settled and reply.task_id:
-                reply = a2a.parse_result(a2a.wait_for_task(endpoint, reply.task_id, timeout=TURN_TIMEOUT, **auth))
+                reply = a2a.parse_result(a2a.wait_for_task(endpoint, reply.task_id, timeout=max(end - clock(), 1.0), **auth))
             return reply
 
         return call
@@ -837,8 +838,19 @@ data:
       failed: "This didn't work. Ask an adult",
     };
     const OFFLINE = "I can't reach the song helper. Check the Wi-Fi, then press the button again.";
-    let conversation = null;
-    let unsent = null; // a submit whose reply never arrived: sent again with the same key
+    const TRYING = "I can't reach the song helper. Check the Wi-Fi. I'll keep trying.";
+    // Kept in the tab's storage and read back on load, because phones drop background tabs. `unsent` is a
+    // submit with no reply yet, sent again with the same key; `waiting` is the id of a request in progress.
+    let state = { talk: [], conversation: null, unsent: null, waiting: null };
+
+    function save() {
+      try { sessionStorage.setItem("songs", JSON.stringify(state)); } catch { /* private browsing */ }
+    }
+
+    function say(text, who) {
+      state.talk.push({ text, who });
+      add($("talk"), "li", text, who);
+    }
 
     function add(parent, tag, text, className) {
       const element = document.createElement(tag);
@@ -846,13 +858,6 @@ data:
       if (className) element.className = className;
       parent.append(element);
       return element;
-    }
-
-    function remember(value) { // survives a reload while an answer is on its way
-      try {
-        if (value) sessionStorage.setItem("waiting", JSON.stringify(value));
-        else sessionStorage.removeItem("waiting");
-      } catch { /* private browsing */ }
     }
 
     function newKey() {
@@ -867,6 +872,7 @@ data:
     }
 
     function nextTurn() {
+      const { conversation } = state;
       $("text-label").textContent = conversation ? "Answer, or say more" : "Which song do you want in Rock Band?";
       $("text").placeholder = conversation ? "" : "Everlong by Foo Fighters";
       $("restart").hidden = !conversation;
@@ -878,53 +884,66 @@ data:
       return { ok: response.ok, status: response.status, body };
     }
 
-    async function follow(id, asked) {
+    async function follow() {
       working(true);
-      remember({ id, asked });
-      for (;;) {
+      for (let failures = 0; ;) {
         let reply = null;
-        try { reply = await read(await fetch(`/api/requests/${encodeURIComponent(id)}`)); } catch { /* try again */ }
+        try { reply = await read(await fetch(`/api/requests/${encodeURIComponent(state.waiting)}`)); } catch { /* try again */ }
         const lost = reply && reply.status === 404;
         if (lost || (reply && reply.ok && reply.body.state !== "working")) {
-          add($("talk"), "li", lost ? reply.body.error || OFFLINE : reply.body.text, "helper");
-          conversation = lost ? null : reply.body.conversation;
+          say((lost ? reply.body.error : reply.body.text) || OFFLINE, "helper");
+          state.conversation = lost ? null : reply.body.conversation;
           break;
         }
+        failures = reply && reply.ok ? 0 : failures + 1;
+        if (failures === 0) working(true);
+        if (failures === 3) $("note").textContent = TRYING;
         await wait(2500);
       }
-      remember(null);
+      state.waiting = null;
+      save();
       working(false);
       nextTurn();
       showJobs();
     }
 
-    async function ask(event) {
-      event.preventDefault();
-      const text = $("text").value.trim();
-      if (!text || $("send").disabled) return;
-      const same = unsent && unsent.text === text && unsent.conversation === conversation;
-      const request = same ? unsent : { text, name: $("name").value.trim(), conversation, key: newKey() };
+    async function send() {
       working(true);
+      save();
       let reply;
       try {
         reply = await read(await fetch("/api/requests", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state.unsent),
         }));
       } catch {
         reply = { ok: false, status: 0, body: {} };
       }
       if (!reply.ok) {
-        unsent = reply.body.error ? null : request;
-        if (reply.status === 404) conversation = null;
+        if (reply.body.error) state.unsent = null;
+        if (reply.status === 404) state.conversation = null;
+        save();
         working(false);
         nextTurn();
         $("note").textContent = reply.body.error || OFFLINE;
         return;
       }
-      unsent = null;
+      say(state.unsent.text, "you");
+      state.unsent = null;
+      state.waiting = reply.body.id;
+      save();
       $("text").value = "";
-      add($("talk"), "li", text, "you");
-      await follow(reply.body.id, text);
+      await follow();
+    }
+
+    async function ask(event) {
+      event.preventDefault();
+      const text = $("text").value.trim(), name = $("name").value.trim();
+      if (!text || $("send").disabled) return;
+      const { unsent, conversation } = state;
+      if (!unsent || unsent.text !== text || unsent.name !== name || unsent.conversation !== conversation) {
+        state.unsent = { text, name, conversation, key: newKey() };
+      }
+      await send();
     }
 
     async function showJobs() {
@@ -949,21 +968,25 @@ data:
 
     $("ask").addEventListener("submit", ask);
     $("restart").addEventListener("click", () => {
-      conversation = null;
+      state = { talk: [], conversation: null, unsent: null, waiting: null };
+      save();
       $("talk").replaceChildren();
       nextTurn();
       $("text").focus();
     });
 
+    try { state = { ...state, ...JSON.parse(sessionStorage.getItem("songs") || "{}") }; } catch { /* start afresh */ }
+    state.talk.forEach((line) => add($("talk"), "li", line.text, line.who));
+    nextTurn();
     showJobs();
     setInterval(() => { if (!document.hidden) showJobs(); }, 15000);
-    try {
-      const waiting = JSON.parse(sessionStorage.getItem("waiting") || "null");
-      if (waiting) {
-        add($("talk"), "li", waiting.asked, "you");
-        follow(waiting.id, waiting.asked);
-      }
-    } catch { remember(null); }
+    if (state.waiting) {
+      follow();
+    } else if (state.unsent) {
+      $("text").value = state.unsent.text;
+      $("name").value = state.unsent.name;
+      send();
+    }
   page.css: |
     :root {
       color-scheme: light dark;
@@ -985,16 +1008,16 @@ data:
       background: var(--card); border: 1px solid var(--line); border-radius: .5rem; resize: vertical;
     }
     button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; border-radius: .5rem; cursor: pointer; }
-    #send { background: var(--go); color: var(--on-go); border: 0; }
-    #send:disabled { opacity: .55; cursor: default; }
-    #restart { margin-top: .6rem; background: none; color: inherit; border: 1px solid var(--line); }
+    button#send { background: var(--go); color: var(--on-go); border: 0; }
+    button#send:disabled { opacity: .55; cursor: default; }
+    button#restart { margin-top: .6rem; background: none; color: inherit; border: 1px solid var(--line); }
     :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
-    #note { min-height: 1.5em; margin: .75rem 0 0; color: var(--soft); }
+    p#note { min-height: 1.5em; margin: .75rem 0 0; color: var(--soft); }
     ol, ul { list-style: none; margin: 0; padding: 0; }
-    #talk li { margin: 0 0 .75rem; padding: .7rem .9rem; border-radius: .75rem; overflow-wrap: anywhere; }
-    #talk .you { margin-left: 2.5rem; border: 1px solid var(--line); }
-    #talk .helper { margin-right: 1rem; background: var(--card); font-size: 1.125rem; }
-    #jobs li { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-    #jobs strong, #jobs .state, #jobs small { display: block; }
-    #jobs small, #jobs-note { color: var(--soft); }
+    ol#talk li { margin: 0 0 .75rem; padding: .7rem .9rem; border-radius: .75rem; overflow-wrap: anywhere; }
+    ol#talk .you { margin-left: 2.5rem; border: 1px solid var(--line); }
+    ol#talk .helper { margin-right: 1rem; background: var(--card); font-size: 1.125rem; }
+    ul#jobs li { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    ul#jobs strong, #jobs .state, #jobs small { display: block; }
+    ul#jobs small, #jobs-note { color: var(--soft); }
     [hidden] { display: none; }

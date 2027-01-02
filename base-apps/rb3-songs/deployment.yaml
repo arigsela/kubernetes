@@ -20,7 +20,7 @@ spec:
         app: rb3-songs
       annotations:
         # Written by scripts/gen-rb3-songs-configmap.py, so a code change rolls the pod.
-        checksum/code: "e4951e969e71203747ac32627af737cffa13201a17c78712074694e9154d27e5"
+        checksum/code: "eb51ccbccd37f747feacd5f052f22cc519ce2f8ea5de4cc44ccd09a9d68f5504"
         # sha256 of local.yaml in mcp-config.yaml; tests/rb3_songs prints the new value.
         checksum/config: "58d3dc36ab505e817d284c8b4a9264d07b089d7a7570faac35a47800cb24b379"
         # agentgateway's metrics. Annotation only: a containerPort would be scraped twice.

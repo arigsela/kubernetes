@@ -74,7 +74,9 @@ It is its own pod because the service's pod holds the worker token, the database
   limit per device is not possible. A POST from another website is refused (`Origin` and JSON type).
 - **One agent.** The pod calls kagent with its own projected token. `rb3-songs-page-one-agent` in
   `base-apps/kagent/authorization-policy.yaml` refuses that account everything but a POST to
-  `/agents/kagent/rb3-song-request`. Only this pod joins the mesh, by a pod label. Its egress is the kagent
+  `/agents/kagent/rb3-song-request`. It has one rule for the pod's mesh identity and one for its token. The
+  token rule names port 8083, because on a connection the waypoint handles as TCP, a DENY ignores the
+  HTTP-only fields and would refuse every caller. Only this pod joins the mesh, by a pod label. Its egress is the kagent
   waypoint, the job list and DNS, so outside the mesh it cannot reach kagent at all.
 - **A turn can take minutes.** The POST returns an id at once, a thread calls the agent, and the browser
   polls. Sending the same submit twice calls the agent once.

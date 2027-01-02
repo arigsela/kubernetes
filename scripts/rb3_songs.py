@@ -561,8 +561,10 @@ def make_server(store: Store, token: str, port: int, host: str = "0.0.0.0") -> T
 
 # ---------------------------------------------------------------------------- the request page's job list
 
+# In a message only: a bare host name or path, as HTTP libraries print them. An artist can be will.i.am.
+HOST_OR_PATH = re.compile(r"\S*[a-z0-9-]\.[a-z]{2,}\S*|(?<!\S)[^\w\s]*/\w\S*", re.I)
 JOB_LIST_FIELDS = ("id", "title", "artist", "status", "message", "created_at", "updated_at")
-LINK = re.compile(r":/?[/\\]|www\.|[/\\].*\.pkg|[a-z0-9-]\.[a-z]{2,}/", re.I)
+LINK = re.compile(r":/?[/\\]|%2f|www\.|[/\\].*\.pkg|[a-z0-9-]\.[a-z]{2,}(/|:\d|\?\S)", re.I)
 
 
 def hide_links(value: str) -> str:
@@ -590,7 +592,10 @@ def make_jobs_server(store: Store, port: int, host: str = "0.0.0.0") -> Threadin
             try:
                 if self.path == "/jobs":
                     jobs = store.list_jobs(limit=20)["jobs"]
-                    status, reply = 200, {"jobs": [{f: hide_links(job[f]) for f in JOB_LIST_FIELDS} for job in jobs]}
+                    shown = [{f: hide_links(job[f]) for f in JOB_LIST_FIELDS} for job in jobs]
+                    for job in shown:
+                        job["message"] = HOST_OR_PATH.sub("(link)", job["message"])
+                    status, reply = 200, {"jobs": shown}
             except Exception as err:
                 log("error", method="GET", error=origin(err))
                 status, reply = 500, {"error": "internal error"}
