@@ -90,8 +90,9 @@ CHALLENGE = re.compile(
 REFUSAL = re.compile(
     r"captcha|\b(?:log(?:ged)?|sign(?:ed)?)[ -]?in\b|unauthori[sz]ed|not authori[sz]ed|forbidden"
     r"|access denied|\bhuman\b|\bbanned\b|\bblocked\b|too many requests|rate.?limit"
-    r'|"code": "?(?:401|403|429)\b', re.I)
-REASON_KEYS = ("error", "message", "msg", "reason", "code")
+    r'|(?:http|errors?|status|code|message)[" :_\[]*(?:401|403|429)\b', re.I)
+REASON_KEYS = ("status", "error", "errors", "message", "msg", "reason", "detail", "code",
+               "error_message", "error_code", "status_code")
 DATABASE_ERROR = re.compile(r"sqlstate|mysql|mariadb", re.I)
 FILE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,63}")
 
@@ -316,6 +317,8 @@ class RhythmVerse:
         except RhythmVerseBlocked as error:
             self._save_block(str(error))
             raise
+        if found is None:
+            return []
         with contextlib.suppress(sqlite3.Error):
             self._state.put(_key(fmt, text), found, self._clock())
         return found
@@ -376,6 +379,7 @@ def _clean_query(query):
 
 
 def _parse(status, content_type, body):
+    """The candidates, or None when no song has file data: odd enough not to remember."""
     text = body.decode("utf-8", "replace")
     refused = 400 <= status < 500 and status not in ORDINARY_4XX
     if refused or 300 <= status < 400:
@@ -405,7 +409,7 @@ def _parse(status, content_type, body):
         raise RhythmVerseError("RhythmVerse sent songs in an unexpected shape")
     records = [s for s in songs if isinstance(s, dict) and isinstance(s.get("file"), dict)]
     if not records and all(isinstance(s, dict) for s in songs):
-        return []
+        return None
     found = [_candidate(s) for s in records if FILE_ID.fullmatch(_text(s["file"].get("file_id")) or "")]
     if not found:
         raise RhythmVerseError("RhythmVerse sent no usable song record")
