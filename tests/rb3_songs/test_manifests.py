@@ -129,3 +129,40 @@ def test_who_may_reach_the_pod_and_what_it_may_reach():
     assert rules("ingress", "from") == {("istio-ingress", 8080), ("ate-system", 3000), ("kagent", 3000),
                                         ("logging", 15020)}
     assert rules("egress", "to") == {("kube-system", 53), ("tracing", 4317)}
+
+
+# ---- 2.3 the host
+
+HOST = "rb3-songs.arigsela.com"
+
+
+def gateway():
+    return one("Gateway", "main", "base-apps/istio-ingress/gateway.yaml")
+
+
+def test_the_listener_uses_the_apps_own_certificate():
+    (listener,) = [x for x in gateway()["spec"]["listeners"] if x.get("hostname") == HOST]
+    assert (listener["name"], listener["protocol"], listener["port"]) == ("https-rb3-songs", "HTTPS", 443)
+    assert listener["tls"]["certificateRefs"] == [{"kind": "Secret", "name": "rb3-songs-tls", "namespace": "rb3-songs"}]
+    cert = one("Certificate", "rb3-songs-tls")["spec"]
+    assert cert["secretName"] == "rb3-songs-tls" and cert["dnsNames"] == [HOST]
+    grant = one("ReferenceGrant", "gateway-to-rb3-songs-tls")["spec"]
+    assert grant["to"] == [{"group": "", "kind": "Secret", "name": "rb3-songs-tls"}]
+    assert grant["from"] == [{"group": "gateway.networking.k8s.io", "kind": "Gateway", "namespace": "istio-ingress"}]
+
+
+def test_only_the_worker_paths_have_a_route():
+    routes = [d for f in APP.glob("*.yaml") for d in yaml.safe_load_all(f.read_text()) if d and d["kind"] == "HTTPRoute"]
+    assert len(routes) == 1
+    spec = routes[0]["spec"]
+    assert spec["hostnames"] == [HOST] and [p["sectionName"] for p in spec["parentRefs"]] == ["https-rb3-songs"]
+    assert [(m["path"], b["name"], b["port"]) for r in spec["rules"] for m in r["matches"] for b in r["backendRefs"]] == [
+        ({"type": "PathPrefix", "value": "/worker"}, "rb3-songs", 8080)]
+
+
+def test_the_host_admits_the_home_address_only():
+    policy = one("AuthorizationPolicy", "gateway-allow", "base-apps/istio-ingress/authorizationpolicy.yaml")
+    rules = [r for r in policy["spec"]["rules"] if any(HOST in t["operation"]["hosts"] for t in r["to"])]
+    home = policy["metadata"]["annotations"]["arigsela.com/wan-ip"]
+    assert rules == [{"to": [{"operation": {"hosts": [HOST, f"{HOST}:*"]}}],
+                      "from": [{"source": {"ipBlocks": [f"{home}/32"]}}]}]

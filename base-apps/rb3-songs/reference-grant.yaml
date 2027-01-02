@@ -1,0 +1,16 @@
+---
+# Lets the shared Gateway's listener read this namespace's TLS Secret.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: gateway-to-rb3-songs-tls
+  namespace: rb3-songs
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: istio-ingress
+  to:
+    - group: ""
+      kind: Secret
+      name: rb3-songs-tls
