@@ -36,6 +36,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 16 * 1024 * 1024
 MAX_TEXT = 2000
+SILENCE = 30 * 60  # seconds without a report before an active job is queued again
+MAX_ATTEMPTS = 3
 
 ACTIVE = ("claimed", "downloading", "installing")
 FINAL = ("installed", "needs_manual", "failed")
@@ -47,7 +49,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL, artist TEXT NOT NULL, title_key TEXT NOT NULL, artist_key TEXT NOT NULL,
   candidate_id TEXT, source_page TEXT NOT NULL, download_url TEXT NOT NULL, format TEXT NOT NULL,
-  requested_by TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', installed_as TEXT,
+  requested_by TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', installed_as TEXT,
   created_at REAL NOT NULL, updated_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS library (
   title TEXT NOT NULL, artist TEXT NOT NULL, pack TEXT NOT NULL, title_key TEXT NOT NULL, artist_key TEXT NOT NULL);
@@ -137,15 +139,30 @@ class Store:
         finally:
             db.close()
 
+    def _recover(self, db) -> None:
+        """Queue silent jobs again, or fail them after MAX_ATTEMPTS. Runs before every claim and read."""
+        rows = db.execute("SELECT seq, attempts FROM jobs WHERE status IN ('claimed', 'downloading', 'installing')"
+                          " AND updated_at <= ?", (self.clock() - SILENCE,)).fetchall()
+        for row in rows:
+            if row["attempts"] >= MAX_ATTEMPTS:
+                status, message = "failed", (f"The gaming PC went silent {MAX_ATTEMPTS} times while working on this "
+                                             "song. Check the worker there, then request the song again.")
+            else:
+                status, message = "queued", "The gaming PC went silent; waiting for it to try again."
+            db.execute("UPDATE jobs SET status = ?, message = ?, updated_at = ? WHERE seq = ?",
+                       (status, message, self.clock(), row["seq"]))
+            log("silent", job=job_id(row["seq"]), status=status, attempts=row["attempts"])
+
     # ---- the worker's side
 
     def claim(self) -> dict | None:
         with self._tx() as db:
+            self._recover(db)
             row = db.execute("SELECT * FROM jobs WHERE status = 'queued' ORDER BY seq LIMIT 1").fetchone()
             if row is None:
                 return None
-            db.execute("UPDATE jobs SET status = 'claimed', message = '', updated_at = ? WHERE seq = ?",
-                       (self.clock(), row["seq"]))
+            db.execute("UPDATE jobs SET status = 'claimed', message = '', attempts = attempts + 1, updated_at = ?"
+                       " WHERE seq = ?", (self.clock(), row["seq"]))
         job = {**dict(row), "id": job_id(row["seq"])}
         log("claimed", job=job["id"])
         return {field: job[field] for field in JOB_FIELDS}
@@ -162,12 +179,14 @@ class Store:
             if row is None:
                 raise RequestError(f"no job {job!r}", 404)
             now = row["status"]
+            if now == "queued" and row["attempts"]:
+                now = "claimed"  # a late report: requeued for silence and not claimed again yet
             if now in FINAL and status == now:
                 return self._public(row)
             forward = now in ACTIVE and (status in FINAL or (
                 status in ACTIVE and ACTIVE.index(status) >= ACTIVE.index(now)))
             if not forward:
-                raise RequestError(f"{job} is {now}; it cannot become {status}", 409)
+                raise RequestError(f"{job} is {row['status']}; it cannot become {status}", 409)
             db.execute("UPDATE jobs SET status = ?, message = ?, installed_as = ?, updated_at = ? WHERE seq = ?",
                        (status, message, installed_as, self.clock(), seq))
             row = db.execute("SELECT * FROM jobs WHERE seq = ?", (seq,)).fetchone()
@@ -205,6 +224,22 @@ class Store:
         with self._tx() as db:
             return db.execute("SELECT count(*) FROM library").fetchone()[0]
 
+    @staticmethod
+    def _uploaded_at(db) -> float | None:
+        row = db.execute("SELECT value FROM meta WHERE key = 'library_uploaded_at'").fetchone()
+        return row["value"] if row else None
+
+    def _check_limit(self, db) -> None:
+        """Count the library, what was installed since its upload, and what is on its way."""
+        count = db.execute(
+            "SELECT (SELECT count(*) FROM library) + (SELECT count(*) FROM jobs WHERE status IN"
+            " ('queued', 'claimed', 'downloading', 'installing') OR (status = 'installed' AND updated_at > ?))",
+            (self._uploaded_at(db) or 0,)).fetchone()[0]
+        if count >= self.song_limit:
+            raise RequestError(f"The song limit is reached: {count} songs installed or on their way, and the limit is "
+                               f"{self.song_limit}, because Rock Band 3 Deluxe gets unstable near 8,000. An adult has "
+                               "to remove songs or raise the limit first.", 409)
+
     def check_library(self, title, artist) -> dict:
         title, artist = text(title, "title"), text(artist, "artist")
         with self._tx() as db:
@@ -216,6 +251,7 @@ class Store:
         candidate_id = text(candidate_id, "candidate_id")
         requested_by = text(requested_by, "requested_by", limit=60)
         with self._tx() as db:
+            self._recover(db)
             row = db.execute("SELECT data FROM candidates WHERE candidate_id = ?", (candidate_id,)).fetchone()
             if row is None:
                 raise RequestError(f"no candidate {candidate_id!r}: search again and use an id from the results", 404)
@@ -223,6 +259,7 @@ class Store:
             title, artist = text(found.get("title"), "title"), text(found.get("artist"), "artist")
             url = web_url(found.get("download_url")) if found.get("has_ps3_pkg") is True else ""
             status = "queued" if url else "needs_manual"
+            self._check_limit(db)
             seq = db.execute(
                 "INSERT INTO jobs (title, artist, title_key, artist_key, candidate_id, source_page, download_url,"
                 " format, requested_by, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -235,10 +272,22 @@ class Store:
     def get_job(self, job) -> dict:
         seq = job_seq(job)
         with self._tx() as db:
+            self._recover(db)
             row = db.execute("SELECT * FROM jobs WHERE seq = ?", (seq,)).fetchone()
         if row is None:
             raise RequestError(f"no job {job!r}", 404)
         return self._public(row)
+
+    def list_jobs(self, status=None, limit: int = 20) -> dict:
+        """The newest jobs first, and how many match in all."""
+        if status is not None and status not in STATUSES:
+            raise RequestError(f"status must be one of {', '.join(STATUSES)}")
+        with self._tx() as db:
+            self._recover(db)
+            where, args = ("WHERE status = ?", (status,)) if status else ("", ())
+            total = db.execute(f"SELECT count(*) FROM jobs {where}", args).fetchone()[0]
+            rows = db.execute(f"SELECT * FROM jobs {where} ORDER BY seq DESC LIMIT ?", (*args, limit)).fetchall()
+        return {"total": total, "jobs": [self._public(row) for row in rows]}
 
     @staticmethod
     def _public(row) -> dict:
