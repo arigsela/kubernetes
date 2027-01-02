@@ -49,7 +49,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-
 def _load_search():
     """rb3_songs_search.py from beside this file: python -I leaves this folder off the import path."""
     name = "rb3_songs_search"
