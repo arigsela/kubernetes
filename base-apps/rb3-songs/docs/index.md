@@ -18,6 +18,7 @@ sources:
   - base-apps/rb3-songs/external-secret.yaml
   - base-apps/istio-ingress/authorizationpolicy.yaml
   - scripts/rb3_songs.py
+  - scripts/rb3_songs_search.py
   - scripts/gen-rb3-songs-configmap.py
   - scripts/provision-rb3-songs-vault.sh
   - scripts/simulate-rb3-worker.py
@@ -61,7 +62,7 @@ agents' calls) and the kagent controller (tool discovery).
 
 | What | Where |
 |---|---|
-| Code | `scripts/rb3_songs.py`; `scripts/gen-rb3-songs-configmap.py` writes `code-configmap.yaml` and the Deployment's `checksum/code` |
+| Code | `scripts/rb3_songs.py`, and `scripts/rb3_songs_search.py` for the RhythmVerse search; `scripts/gen-rb3-songs-configmap.py` writes `code-configmap.yaml` and the Deployment's `checksum/code` |
 | Worker token | Vault `k8s-secrets/rb3-songs`, property `worker-token`; created by `scripts/provision-rb3-songs-vault.sh` |
 | Song limit | `SONG_LIMIT` on the `mcp` container |
 | Tools an agent can see | the allow rule in `mcp-config.yaml`; a new tool stays hidden until it is listed there |
@@ -83,7 +84,7 @@ agents' calls) and the kagent controller (tool discovery).
 - **Egress is DNS, the trace collector, and HTTPS to public addresses.** The last one is for the
   RhythmVerse search. A NetworkPolicy cannot match a host name, so it does not limit the pod to that
   site; the code does.
-- **The code directory is the whole ConfigMap.** A second Python file added to the generator
-  appears next to `rb3_songs.py` with no manifest change.
+- **The code directory is the whole ConfigMap.** A Python file added to the generator
+  appears next to `rb3_songs.py` with no other manifest change.
 - **Open connections are not capped in the service.** The memory limit and the home-only
   allow-list bound them.
