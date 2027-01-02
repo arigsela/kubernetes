@@ -1,0 +1,103 @@
+---
+type: "Kubernetes App Runbook"
+title: "RB3 song requests — Runbook"
+description: "Operational runbook for rb3-songs: first deploy, worker access failures, the worker token, and stuck jobs."
+app: rb3-songs
+catalog_entity: rb3-songs
+kind: runbook
+namespace: rb3-songs
+last_reviewed: 2027-01-02
+status: stable
+tags: [python, sqlite, mcp, agentgateway]
+sources:
+  - base-apps/rb3-songs/deployment.yaml
+  - base-apps/rb3-songs/secret-store.yaml
+  - base-apps/rb3-songs/external-secret.yaml
+  - base-apps/istio-ingress/authorizationpolicy.yaml
+  - base-apps/wan-ip-monitor/cronjob.yaml
+  - scripts/rb3_songs.py
+  - scripts/provision-rb3-songs-vault.sh
+  - scripts/simulate-rb3-worker.py
+---
+
+# RB3 song requests — Runbook
+
+Logs are one JSON line per event, with no token and no requester name:
+`kubectl -n rb3-songs logs deploy/rb3-songs -c worker` (or `-c mcp`).
+
+## Failure modes
+
+### Symptom: the worker gets 403
+- **Check:** the request did not come from the home WAN address. Compare `curl https://checkip.amazonaws.com`
+  on the PC with the `arigsela.com/wan-ip` annotation in `base-apps/istio-ingress/authorizationpolicy.yaml`.
+- **Fix:** turn off a VPN on the PC. After an ISP rotation, merge the pull request `wan-ip-monitor` opened.
+
+### Symptom: the worker gets 401
+- **Check:** the PC's token is not the one in Vault, or the pod started before the last rotation.
+- **Fix:** copy the token again ("Read the worker token"), and restart the pod if the token was rotated.
+
+### Symptom: the worker gets 404 on every call
+- **Check:** the path. Only `/worker/...` is routed; anything else is refused by the Gateway.
+
+### Symptom: the name does not resolve, or the connection times out
+- **Check:** `dig +short rb3-songs.arigsela.com` against the current WAN address.
+- **Fix:** create the Route 53 A record if it is missing. `wan-ip-monitor` keeps an existing record
+  current but never creates one.
+
+### Symptom: the worker gets 503
+- **Check:** `kubectl -n rb3-songs get pods,externalsecret`. A rollout has a short gap by design.
+  `CreateContainerConfigError` means the Secret `rb3-songs-worker` does not exist yet.
+- **Fix:** if the ExternalSecret or SecretStore is not Ready, run `scripts/provision-rb3-songs-vault.sh`.
+
+### Symptom: a job keeps going back to `queued`, or is `failed` with "went silent"
+- **Check:** the worker on the PC stopped reporting for 30 minutes. The third silence fails the job.
+- **Fix:** look at the worker's own log on the PC, then request the song again.
+
+### Symptom: the `mcp` container is OOM-killed
+- **Check:** how many MCP sessions are open: `kubectl -n rb3-songs top pod --containers`, at about
+  30 MiB each.
+- **Fix:** make sure the client closes its sessions, then raise the limit.
+
+## How-to
+
+### First deploy
+In this order:
+
+1. Run `scripts/provision-rb3-songs-vault.sh` (`--help` has the login steps). Without the Vault
+   role, the whole app fails to sync.
+2. Create the Route 53 A record `rb3-songs.arigsela.com`, pointing at the same address as
+   `home.arigsela.com`.
+3. Merge. Argo CD creates the app; the certificate can take a few minutes.
+4. From the home network, run the simulation below.
+
+### Check the live host
+`WORKER_TOKEN` must be set to the token from Vault. The first command changes nothing:
+
+```bash
+scripts/simulate-rb3-worker.py --url https://rb3-songs.arigsela.com
+```
+
+Before the real worker is connected, the same command with `--replace-library` also claims a job
+and uploads 8,000 invented songs, then an empty list. After that run the worker has to upload its
+real library, because an empty list makes every song read as not installed.
+
+From a phone off Wi-Fi, `https://rb3-songs.arigsela.com/worker/health` must answer 403.
+
+### Read the worker token
+Logged in to Vault as the provisioning script describes. This copies it to the clipboard with no
+trailing newline, which would break authentication:
+
+```bash
+vault kv get -mount=k8s-secrets -field=worker-token rb3-songs | tr -d '\n' | pbcopy
+```
+
+### Rotate the worker token
+1. `scripts/provision-rb3-songs-vault.sh --rotate`
+2. Wait for the ExternalSecret to refresh (up to 1 hour), or annotate it:
+   `kubectl -n rb3-songs annotate externalsecret rb3-songs-worker force-sync=$(date +%s) --overwrite`
+3. `kubectl -n rb3-songs delete pod -l app=rb3-songs`. The pod reads the token once at start.
+4. Put the new token in the worker's settings on the PC. Until then the worker gets 401.
+
+### Change the code
+Edit `scripts/rb3_songs.py`, run `scripts/gen-rb3-songs-configmap.py`, and commit both manifests it
+writes. The changed checksum restarts the pod.
