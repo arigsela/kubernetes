@@ -12,23 +12,6 @@ projects:
         - "**/*.tfvars"
         - "../../modules/**/*.tf"
       enabled: true
-    # Solo repo: branch protection requires an approving review that you can't
-    # give yourself, which leaves PRs mergeStateStatus=BLOCKED. That makes both
-    # "approved" AND "mergeable" unsatisfiable for Atlantis, so apply is gated
-    # solely by the required-reviewer GitHub Environment on the "Terraform
-    # Apply" Action (and, in practice, by you being the only commenter).
-    # Re-add "mergeable"/"approved" here if you add a second reviewer or relax
-    # the branch-protection review requirement.
+    # Solo repo: nobody else can approve, so "approved" and "mergeable" could never be met.
+    # The workflow and who may run it are server-side: repoConfig in base-apps/atlantis.yaml.
     apply_requirements: []
-
-workflows:
-  default:
-    plan:
-      steps:
-        - init
-        - plan:
-            extra_args: ["-out=plan.tfplan"]
-    apply:
-      steps:
-        - apply:
-            extra_args: ["plan.tfplan"]

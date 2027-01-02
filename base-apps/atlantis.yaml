@@ -33,7 +33,7 @@ spec:
         defaultTFDistribution: opentofu
         defaultTFVersion: "1.12.3"
 
-        orgAllowlist: github.com/arigsela/*
+        orgAllowlist: github.com/arigsela/kubernetes
 
         github:
           user: arigsela
@@ -74,17 +74,49 @@ spec:
 
         atlantisUrl: https://atlantis.arigsela.com
 
-        # Server-side repo config — allows custom workflows and sets apply requirements
+        environment:
+          # Keep this list equal to the hook's `commands` below: a command missing there skips the hook.
+          ATLANTIS_ALLOW_COMMANDS: plan,apply,unlock
+          ATLANTIS_FAIL_ON_PRE_WORKFLOW_HOOK_ERROR: "true"
+          # Plans cover the whole root as committed and hide sensitive values. Atlantis blocks more itself.
+          ATLANTIS_BLOCKED_EXTRA_ARGS: "-destroy,-var,-var-file,-replace,-target,-target-file,-exclude,-exclude-file,-refresh,-refresh-only,-lock,-show-sensitive,-json,-json-into"
+
+        # Server-side repo config: who may run a command, and the only workflow there is.
+        # tests/atlantis/ checks it on the real image.
         repoConfig: |
           repos:
           - id: github.com/arigsela/kubernetes
-            allow_custom_workflows: true
+            allow_custom_workflows: false
             allowed_overrides:
-              - workflow
               - apply_requirements
             apply_requirements:
               - approved
               - mergeable
+            workflow: asela
+            # Runs before Atlantis touches saved plans and locks; docs.md has the exceptions.
+            # The Terraform Apply (gated) Action comments as github-actions[bot].
+            pre_workflow_hooks:
+              - description: check who asked
+                commands: plan,apply,unlock
+                run: |
+                  case "$COMMAND_NAME:$USER_NAME" in
+                    *:arigsela | "apply:github-actions[bot]" | "plan:github-actions[bot]") exit 0 ;;
+                  esac
+                  # An autoplan also arrives as "plan". Pass it on app PRs; the workflow below decides.
+                  if [ "$COMMAND_NAME" = plan ] && [ "$PULL_AUTHOR" != arigsela ]; then exit 0; fi
+                  echo "$USER_NAME is not allowed to run $COMMAND_NAME"; exit 1
+          workflows:
+            # Each check runs only when a project would run, so a PR without Terraform stays green.
+            asela:
+              plan:
+                steps:
+                  - run: '[ "$USER_NAME" = arigsela ] || { echo "$USER_NAME is not allowed to plan; the owner can comment atlantis plan"; exit 1; }'
+                  - init
+                  - plan
+              apply:
+                steps:
+                  - run: 'case "$USER_NAME" in arigsela | "github-actions[bot]") ;; *) echo "$USER_NAME is not allowed to apply"; exit 1 ;; esac'
+                  - apply
 
         # The chart renders a class-less, host-less Ingress that nothing routes -
 
