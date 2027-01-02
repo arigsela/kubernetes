@@ -1,0 +1,284 @@
+{
+ "status": "success",
+ "data": {
+  "records": {
+   "total_available": 1374,
+   "total_filtered": 5,
+   "returned": 5
+  },
+  "pagination": {
+   "start": 0,
+   "records": "25",
+   "page": "1"
+  },
+  "songs": [
+   {
+    "data": {
+     "title": "Non-Entity (Live)",
+     "artist": "Nine Inch Nails"
+    },
+    "file": {
+     "file_id": "6e15d7481c8b462490fd700cdefd606e",
+     "file_title": "Non-Entity (Live)",
+     "file_artist": "Nine Inch Nails",
+     "file_name": "NonEntity-Live-RB3DX-EU-1.0.pkg",
+     "gameformat": "rb3ps3",
+     "audio_type": "full",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": "1",
+     "charter": null,
+     "user": "example-charter-1",
+     "downloads": 13,
+     "update_date": "2026-12-20 12:24:42",
+     "difficulties": {
+      "drums": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "vocals": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "keys": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "prokeys": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      }
+     },
+     "download_url": "/download_file/example-charter-1/6e15d7481c8b462490fd700cdefd606e/NonEntity-Live-RB3DX-EU-1.0.pkg",
+     "external_url": null,
+     "diff_drums": 4,
+     "diff_vocals": 3,
+     "diff_keys": 4,
+     "diff_prokeys": 4,
+     "author": {
+      "name": "Example Charter 1",
+      "shortname": "example-charter-1"
+     }
+    }
+   },
+   {
+    "data": {
+     "title": "The Very First Christmas",
+     "artist": "SpongeBob SquarePants"
+    },
+    "file": {
+     "file_id": "c1fb1153c46244efa63cd65403ea26da",
+     "file_title": "The Very First Christmas",
+     "file_artist": "SpongeBob SquarePants",
+     "file_name": "example_1stxmas.pkg",
+     "gameformat": "rb3ps3",
+     "audio_type": "single",
+     "unpitched": 1,
+     "pro_drums": 0,
+     "vocal_parts_authored": "3",
+     "charter": null,
+     "user": "example-charter-2",
+     "downloads": 41,
+     "update_date": "2026-12-18 00:48:05",
+     "difficulties": {
+      "drums": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "guitar": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "bass": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "vocals": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "keys": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      }
+     },
+     "download_url": "/download_file/example-charter-2/c1fb1153c46244efa63cd65403ea26da/example_1stxmas.pkg",
+     "external_url": null,
+     "diff_drums": 3,
+     "diff_guitar": 2,
+     "diff_bass": 2,
+     "diff_vocals": 1,
+     "diff_keys": 3,
+     "author": {
+      "name": "Example Charter 2",
+      "shortname": "example-charter-2"
+     }
+    }
+   },
+   {
+    "data": {
+     "title": "Don't Stop Dancing",
+     "artist": "Creed"
+    },
+    "file": {
+     "file_id": "123564c4c6b347d1ad0f267389be49fa",
+     "file_title": "Don't Stop Dancing",
+     "file_artist": "Creed",
+     "file_name": "Creed - Dont Stop Dancing - PS3.pkg",
+     "gameformat": "rb3ps3",
+     "audio_type": "full",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": "1",
+     "charter": null,
+     "user": "example-charter-3",
+     "downloads": 50,
+     "update_date": "2026-11-17 20:32:07",
+     "difficulties": {
+      "drums": [],
+      "guitar": [],
+      "bass": [],
+      "vocals": []
+     },
+     "download_url": "/download_file/example-charter-3/123564c4c6b347d1ad0f267389be49fa/Creed - Dont Stop Dancing - PS3.pkg",
+     "external_url": null,
+     "diff_drums": 3,
+     "diff_guitar": 3,
+     "diff_bass": 2,
+     "diff_vocals": 3,
+     "diff_proguitar": -1,
+     "diff_probass": -1,
+     "author": {
+      "name": "Example Charter 3",
+      "shortname": "example-charter-3"
+     }
+    }
+   },
+   {
+    "data": {
+     "title": "Die Young",
+     "artist": "Black Sabbath"
+    },
+    "file": {
+     "file_id": "48518dacc39e454fac836337c35228f0",
+     "file_title": "Die Young",
+     "file_artist": "Black Sabbath",
+     "file_name": "Black Sabbath - Die Young.pkg",
+     "gameformat": "rb3ps3",
+     "audio_type": "single",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": "3",
+     "charter": null,
+     "user": "example-charter-4",
+     "downloads": 44,
+     "update_date": false,
+     "difficulties": {
+      "drums": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "guitar": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "bass": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "vocals": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "keys": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "prokeys": []
+     },
+     "download_url": "https://drive.google.com/file/d/EXAMPLE_DRIVE_ID/view?usp=drive_link",
+     "external_url": "https://drive.google.com/file/d/EXAMPLE_DRIVE_ID/view?usp=drive_link",
+     "diff_drums": 6,
+     "diff_guitar": 7,
+     "diff_bass": 5,
+     "diff_vocals": 4,
+     "diff_keys": 5,
+     "diff_prokeys": 5,
+     "author": {
+      "name": "Example Charter 4",
+      "shortname": "example-charter-4"
+     }
+    }
+   },
+   {
+    "data": {
+     "title": "It's Always Summer in Bikini Bottom",
+     "artist": "Weezer"
+    },
+    "file": {
+     "file_id": "e422d1282e604f59a66eb5c9a1349cef",
+     "file_title": "It's Always Summer in Bikini Bottom",
+     "file_artist": "Weezer",
+     "file_name": "Weezer - Its Always Summer in Bikini Bottom.pkg",
+     "gameformat": "rb3ps3",
+     "audio_type": null,
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": null,
+     "charter": null,
+     "user": "example-charter-5",
+     "downloads": 46,
+     "update_date": "2026-08-06 07:02:24",
+     "download_url": "/download_file/example-charter-5/e422d1282e604f59a66eb5c9a1349cef/Weezer - Its Always Summer in Bikini Bottom.pkg",
+     "external_url": null,
+     "author": {
+      "name": "Example Charter 5",
+      "shortname": "example-charter-5"
+     }
+    }
+   }
+  ]
+ }
+}

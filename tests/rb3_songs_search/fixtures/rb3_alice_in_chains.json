@@ -1,0 +1,241 @@
+{
+ "status": "success",
+ "data": {
+  "records": {
+   "total_available": 56778,
+   "total_filtered": 4,
+   "returned": 4
+  },
+  "pagination": {
+   "start": 0,
+   "records": "25",
+   "page": "1"
+  },
+  "songs": [
+   {
+    "data": {
+     "title": "Again",
+     "artist": "Alice in Chains"
+    },
+    "file": {
+     "file_id": "ba27f83917084bae8912a35aeeac8f9f",
+     "file_title": "Again",
+     "file_artist": "Alice in Chains",
+     "file_name": "Again",
+     "gameformat": "rb3xbox",
+     "audio_type": "single",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": null,
+     "charter": null,
+     "user": "example-charter-1",
+     "downloads": 749,
+     "update_date": "2024-02-03 03:11:49",
+     "difficulties": {
+      "drums": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "guitar": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "bass": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      }
+     },
+     "download_url": "/download_file/example-charter-1/ba27f83917084bae8912a35aeeac8f9f/Again",
+     "external_url": null,
+     "diff_drums": 3,
+     "diff_guitar": 4,
+     "diff_bass": 2,
+     "diff_vocals": -1,
+     "diff_proguitar": -1,
+     "diff_probass": -1,
+     "author": {
+      "name": "Example Charter 1",
+      "shortname": "example-charter-1"
+     }
+    }
+   },
+   {
+    "data": {
+     "title": "No Excuses",
+     "artist": "Alice In Chains"
+    },
+    "file": {
+     "file_id": "5b947da8121961.55954261",
+     "file_title": "No Excuses",
+     "file_artist": "Alice In Chains",
+     "file_name": "0CCF033B-0000-4000-8000-000045410829",
+     "gameformat": "rb3xbox",
+     "audio_type": "full",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": null,
+     "charter": null,
+     "user": "example-charter-2",
+     "downloads": 402,
+     "update_date": "2023-10-30 14:23:14",
+     "difficulties": {
+      "drums": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "guitar": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "bass": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "vocals": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      }
+     },
+     "download_url": "http://marketplace.xbox.com/en-US/games/offers/0CCF033B-0000-4000-8000-000045410829",
+     "external_url": "http://marketplace.xbox.com/en-US/games/offers/0CCF033B-0000-4000-8000-000045410829",
+     "diff_drums": 5,
+     "diff_guitar": 3,
+     "diff_bass": 3,
+     "diff_vocals": 3,
+     "author": {
+      "name": "Example Charter 2",
+      "shortname": "example-charter-2"
+     }
+    }
+   },
+   {
+    "data": {
+     "title": "Got Me Wrong",
+     "artist": "Alice in Chains"
+    },
+    "file": {
+     "file_id": "59297999406f17.68910854",
+     "file_title": "Got Me Wrong",
+     "file_artist": "Alice in Chains",
+     "file_name": "aic-gotmewrong",
+     "gameformat": "rb3xbox",
+     "audio_type": "single",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": "3",
+     "charter": null,
+     "user": "example-charter-3",
+     "downloads": 589,
+     "update_date": "2023-10-29 11:52:15",
+     "difficulties": {
+      "drums": {
+       "x": 1
+      },
+      "guitar": {
+       "x": 1
+      },
+      "bass": {
+       "x": 1
+      },
+      "vocals": {
+       "x": 1
+      }
+     },
+     "download_url": "/download_file/example-charter-3/59297999406f17.68910854/aic-gotmewrong",
+     "external_url": "",
+     "diff_drums": 4,
+     "diff_guitar": 3,
+     "diff_bass": 4,
+     "diff_vocals": 3,
+     "diff_proguitar": -1,
+     "diff_probass": -1,
+     "author": null
+    }
+   },
+   {
+    "data": {
+     "title": "Rainier Fog",
+     "artist": "Alice in Chains"
+    },
+    "file": {
+     "file_id": "5cb336a2e18e77.95149346",
+     "file_title": "Rainier Fog",
+     "file_artist": "Alice in Chains",
+     "file_name": "Alice in Chains - Rainier Fog.zip",
+     "gameformat": "rb3xbox",
+     "audio_type": "full",
+     "unpitched": 0,
+     "pro_drums": 0,
+     "vocal_parts_authored": "0",
+     "charter": null,
+     "user": "example-charter-4",
+     "downloads": 1161,
+     "update_date": "2023-10-29 10:41:37",
+     "difficulties": {
+      "drums": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "guitar": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "bass": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      },
+      "vocals": {
+       "e": 1,
+       "m": 1,
+       "h": 1,
+       "x": 1,
+       "all": 1
+      }
+     },
+     "download_url": "/download_file/example-charter-4/5cb336a2e18e77.95149346/Alice in Chains - Rainier Fog.zip",
+     "external_url": "",
+     "diff_drums": 3,
+     "diff_guitar": 5,
+     "diff_bass": 4,
+     "diff_vocals": 4,
+     "diff_proguitar": -1,
+     "diff_probass": -1,
+     "author": {
+      "name": "Example Charter 4",
+      "shortname": "example-charter-4"
+     }
+    }
+   }
+  ]
+ }
+}
