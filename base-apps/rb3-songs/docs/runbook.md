@@ -60,6 +60,12 @@ own request lines.
 - **Check:** the call ran longer than `backendRequestTimeout` in `mcp-config.yaml` (300 s).
 - **Fix:** find out why the call is slow. agentgateway's default is 10 s, so do not remove the setting.
 
+### Symptom: searches fail but everything else works
+- **Check:** what the tool answered. If RhythmVerse refused a request, searching stays off on purpose:
+  see "Allow searches again after RhythmVerse refused one".
+- **Check:** if it could not connect, the site may be down, or the HTTPS rule in `network-policy.yaml`
+  may be missing. Internal addresses are blocked there.
+
 ### Symptom: the `mcp` container is OOM-killed
 - **Check:** how many MCP sessions are open: `kubectl -n rb3-songs top pod --containers`, at about
   30 MiB each.
@@ -113,9 +119,8 @@ from "Read the worker token". Three rules for the worker itself:
 After connecting, have it upload its song list once. Until then `check_library` answers `unknown`.
 
 ### Allow searches again after RhythmVerse refused one
-**Arrives with the RhythmVerse search pull request; the command does not exist before it.** After a
-block, a CAPTCHA or a sign-in page, the service stops searching until a person has looked at the
-site. Open it in a browser first, then:
+After a block, a CAPTCHA or a sign-in page, the service stops searching until a person has looked at
+the site. Do not work around it. Open the site in a browser first, then:
 
 ```bash
 kubectl -n rb3-songs exec deploy/rb3-songs -c mcp -- python3 /opt/rb3-songs/rb3_songs.py clear-block

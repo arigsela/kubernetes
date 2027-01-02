@@ -28,7 +28,8 @@ data:
                   mcpAuthorization:
                     rules:
                       - allow: >-
-                          mcp.tool.name in ["check_library", "create_job", "get_job", "list_jobs"]
+                          mcp.tool.name in ["check_library", "create_job", "get_job", "list_jobs",
+                          "search_rhythmverse"]
                 backends:
                   - weight: 100
                     mcp:

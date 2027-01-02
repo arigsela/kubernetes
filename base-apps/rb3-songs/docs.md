@@ -80,8 +80,9 @@ agents' calls) and the kagent controller (tool discovery).
   `timeout` to match, or the agent gives up first.
 - **`/data` must stay writable and support file locks.** SQLite needs both, and the search code keeps
   a lock file beside the database.
-- **Egress is closed** except DNS and the trace collector. Code that calls another site needs a
-  rule in `network-policy.yaml`.
+- **Egress is DNS, the trace collector, and HTTPS to public addresses.** The last one is for the
+  RhythmVerse search. A NetworkPolicy cannot match a host name, so it does not limit the pod to that
+  site; the code does.
 - **The code directory is the whole ConfigMap.** A second Python file added to the generator
   appears next to `rb3_songs.py` with no manifest change.
 - **Open connections are not capped in the service.** The memory limit and the home-only
