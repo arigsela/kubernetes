@@ -17,7 +17,7 @@ script, db, base, gap, *queries = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("s", script)
 s = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(s)
-s.BASE, s.MIN_INTERVAL_SECONDS = base, float(gap)
+s.BASE, s.MIN_INTERVAL_SECONDS, s.TIMEOUT_SECONDS = base, float(gap), 3
 client = s.RhythmVerse(s.FileState(db))
 for query in queries:
     try:
@@ -140,3 +140,5 @@ def test_a_killed_process_does_not_hold_up_the_others(site, start):
     child.send_signal(signal.SIGKILL)
     child.wait()
     assert lines(start("b")) == ["5"]
+    # The site was still answering the killed request: that one has to end first.
+    assert site.peak == 1 and len(site.spans) == 2 and min(gaps(site)) >= GAP - 0.05
