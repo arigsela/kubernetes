@@ -71,6 +71,7 @@ agents' calls) and the kagent controller (tool discovery).
 
 ## Gotchas & tribal knowledge
 
+- **Only US files are queued.** `create_job` turns a file whose name marks it EU and not US into a `needs_manual` job.
 - **Keep it at one replica.** Both containers write one SQLite file. The Deployment has one replica and
   uses `Recreate`, so each rollout has a short gap; the worker should retry.
 - **The data is not backed up.** The worker can upload its library again; the job history would be

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -168,6 +169,47 @@ def test_only_an_https_ps3_pkg_is_queued(store, over):
     job = store.create_job(candidate_id="rv-1")["job"]
     assert (job["status"], job["link"]) == ("needs_manual", "https://rhythmverse.co/song/1")
     assert job["link"] in job["message"]
+
+
+def recorded_eu_name():
+    """The EU file name in the recorded search results."""
+    text = (REPO / "tests/rb3_songs_search/fixtures/ps3_list.json").read_text()
+    return re.search(r'"file_name": "([^"]*-EU-[^"]*)"', text)[1]
+
+
+@pytest.mark.parametrize("name", [None, "Song-EU.pkg", "Song_eu_v2.pkg", "Song (EU).pkg", "Song EU"])
+def test_an_eu_file_is_never_queued(store, name):
+    """The game is the US version (owner, 2027-01-02), so an EU .pkg would not work in it."""
+    store.save_candidates([candidate(1, file_name=name or recorded_eu_name())])
+    job = store.create_job(candidate_id="rv-1")["job"]
+    assert (job["status"], job["link"]) == ("needs_manual", "https://rhythmverse.co/song/1")
+    for part in ("EU version", "Song 1", "Mad Season", job["link"]):
+        assert part in job["message"]
+    assert store.claim() is None
+
+
+@pytest.mark.parametrize("name", ["Song-RB3DX-US-1.0.pkg", "Song-EU-US.pkg", "Song_US_EU.pkg", "Song-RB3DX-1.0.pkg",
+                                  "Europe-Final.pkg", "Queue.pkg", "Museum_v2.pkg", "", None, 7])
+def test_a_file_not_marked_eu_only_is_queued(store, name):
+    store.save_candidates([candidate(1, file_name=name)])
+    assert store.create_job(candidate_id="rv-1")["job"]["status"] == "queued"
+
+
+@pytest.mark.parametrize("title, artist, name, status", [
+    ("Us and Them", "Pink Floyd", "Us-and-Them-EU.pkg", "needs_manual"),
+    ("Us and Them", "Pink Floyd", "Us-and-Them-US.pkg", "queued"),
+    ("Eu Te Amo", "Somebody", "Eu-Te-Amo.pkg", "queued"),
+    ("Eu Te Amo", "Somebody", "Eu-Te-Amo-EU.pkg", "needs_manual")])
+def test_a_word_of_the_song_is_not_a_region(store, title, artist, name, status):
+    store.save_candidates([candidate(1, title=title, artist=artist, file_name=name)])
+    assert store.create_job(candidate_id="rv-1")["job"]["status"] == status
+
+
+def test_the_us_file_can_still_be_queued_after_the_eu_one(store):
+    store.save_candidates([candidate(1, file_name="Song-EU.pkg"), candidate(2, title="Song 1", file_name="Song-US.pkg")])
+    store.create_job(candidate_id="rv-1")
+    made = store.create_job(candidate_id="rv-2")
+    assert (made["created"], made["job"]["status"]) == (True, "queued")
 
 
 def test_a_candidate_link_off_rhythmverse_is_replaced_by_our_own(store):
