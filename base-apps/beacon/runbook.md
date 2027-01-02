@@ -127,10 +127,11 @@ hold the old password. The signing key is never rotated this way (see "Webhook s
   `init-beacon-roles`, which re-applies the Vault passwords.
 
 ### Symptom: the postgresql app is Degraded and its sync "failed"
-Usually not beacon: the `agent-audit-risk` CronJob exits 1 on purpose when its daily run finds
-a high-risk agent session, which marks the app Degraded until a clean run, and Argo stops the
-sync before wave 1. `init-beacon-roles` runs in wave 0 for that reason (beacon §B.7), so
-beacon's roles are still created. Check:
+Not the `agent-audit-risk` CronJob: it still exits 1 on purpose when its daily run finds a
+high-risk agent session, but since 2027-01 a failed CronJob run counts as Healthy
+(`base-apps/argo-cd/docs.md`, "CronJob health"). Look for the resource Argo CD names in the
+sync error. `init-beacon-roles` runs in wave 0, so a failure in a later wave does not stop
+beacon's roles from being created. Check:
 `kubectl -n postgresql get databases.postgresql.cnpg.io beacon -o jsonpath='{.status}'`
 (`applied: true` once the roles exist).
 
