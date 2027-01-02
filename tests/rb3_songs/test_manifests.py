@@ -52,7 +52,7 @@ def test_the_rollout_never_runs_two_pods_on_the_database():
     spec = one("Deployment", "rb3-songs")["spec"]
     assert spec["replicas"] == 1 and spec["strategy"] == {"type": "Recreate"}
     pvc = one("PersistentVolumeClaim", "rb3-songs-data")
-    assert pvc["metadata"]["annotations"]["argocd.argoproj.io/sync-options"] == "Prune=false"  # §V.19
+    assert pvc["metadata"]["annotations"]["argocd.argoproj.io/sync-options"] == "Prune=false,Delete=false"  # §V.19
 
 
 def test_both_containers_share_the_database_and_mount_the_whole_code_configmap():
@@ -123,12 +123,31 @@ def test_who_may_reach_the_pod_and_what_it_may_reach():
     assert sorted(spec["policyTypes"]) == ["Egress", "Ingress"]
 
     def rules(side, peers):
-        return {(peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"], port["port"])
+        return {(peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"],
+                 ",".join(peer.get("podSelector", {}).get("matchLabels", {}).values()), port["port"])
                 for rule in spec[side] for peer in rule[peers] for port in rule["ports"]}
 
-    assert rules("ingress", "from") == {("istio-ingress", 8080), ("ate-system", 3000), ("kagent", 3000),
-                                        ("logging", 15020)}
-    assert rules("egress", "to") == {("kube-system", 53), ("tracing", 4317)}
+    # Without its pod label, a peer is a whole namespace, and the tools on 3000 have no login.
+    assert rules("ingress", "from") == {("istio-ingress", "", 8080), ("ate-system", "atenet-egress", 3000),
+                                        ("kagent", "kagent,controller", 3000), ("logging", "prometheus", 15020)}
+    assert rules("egress", "to") == {("kube-system", "kube-dns", 53), ("tracing", "otel-collector", 4317)}
+
+
+def test_each_service_reaches_its_containers_port():
+    labels = one("Deployment", "rb3-songs")["spec"]["template"]["metadata"]["labels"]
+    for service, name in (("rb3-songs", "worker"), ("rb3-songs-mcp", "mcp")):
+        spec = one("Service", service)["spec"]
+        assert spec["selector"].items() <= labels.items(), service
+        (port,) = spec["ports"]
+        assert port["port"] == port["targetPort"] == container(name)["ports"][0]["containerPort"]
+    assert {e["name"]: e.get("value") for e in container("worker")["env"]}["PORT"] == "8080"
+    assert yaml.safe_load(local_yaml())["binds"][0]["port"] == 3000
+
+
+def test_a_slow_tool_call_is_not_cut_off():
+    """agentgateway 1.8 ends a tool call after 10 s unless backendRequestTimeout is set; requestTimeout does not help."""
+    route = yaml.safe_load(local_yaml())["binds"][0]["listeners"][0]["routes"][0]
+    assert route["policies"]["timeout"] == {"backendRequestTimeout": "300s"}
 
 
 # ---- 2.3 the host

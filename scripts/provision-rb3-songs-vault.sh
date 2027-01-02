@@ -35,16 +35,18 @@ if ! vault token lookup >/dev/null 2>&1; then
   echo "not logged in to Vault: run 'vault login -method=oidc' or export VAULT_TOKEN" >&2
   exit 2
 fi
-has_token() { python3 -c 'import json,sys; sys.exit(0 if (json.load(sys.stdin)["data"]["data"] or {}).get("worker-token") else 1)'; }
-verb=put; have=0
-if out=$(vault kv get -mount="$MOUNT" -format=json "$KEY" 2>&1); then
+# Prints yes or no; anything that is not the expected JSON is an error, never a "no".
+has_token() { python3 -c 'import json,sys; print("yes" if (json.load(sys.stdin)["data"]["data"] or {}).get("worker-token") else "no")'; }
+errors=$(mktemp); trap 'rm -f "$errors"' EXIT
+verb=put; have=no
+if out=$(vault kv get -mount="$MOUNT" -format=json "$KEY" 2>"$errors"); then
   verb=patch
-  has_token <<<"$out" && have=1
-elif ! grep -qi "no value found\|not found" <<<"$out"; then
-  echo "cannot read $MOUNT/$KEY (not a 'not found'): $out" >&2; exit 2   # never rotate on a transient error
+  have=$(has_token <<<"$out" 2>/dev/null) || { echo "cannot parse Vault's answer for $MOUNT/$KEY; nothing written" >&2; exit 2; }
+elif ! grep -qi "no value found\|not found" "$errors"; then
+  echo "cannot read $MOUNT/$KEY (not a 'not found'): $(cat "$errors")" >&2; exit 2
 fi
 result=kept
-if ((have == 0 || rotate == 1)); then
+if [[ "$have" == no ]] || ((rotate)); then
   # On stdin, so the token is in no process list; $(...) drops the newline, which would break auth.
   token=$(openssl rand -hex 32)
   printf '{"worker-token":"%s"}' "$token" | vault kv "$verb" -mount="$MOUNT" "$KEY" - >/dev/null

@@ -117,8 +117,15 @@ def remote(worker: Worker, replace_library: bool) -> None:
     if status != 204:
         raise SystemExit(f"FAIL claim answered {status}: {job}")
     print("ok   204  nothing queued")
-    upload(worker)
-    worker.expect("library emptied", 200, "PUT", "/worker/library", {"songs": []})
+    try:
+        upload(worker)
+    finally:  # also when only the reply was lost: the songs may be stored
+        try:
+            worker.expect("library emptied", 200, "PUT", "/worker/library", {"songs": []})
+        except SystemExit:
+            print("The invented songs may still be in the library, and every request would hit the song limit. "
+                  "Run this again, or have the real worker upload its list.")
+            raise
     print("Now have the real worker upload its song list.")
 
 

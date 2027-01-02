@@ -70,12 +70,16 @@ agents' calls) and the kagent controller (tool discovery).
 
 ## Gotchas & tribal knowledge
 
-- **Never run two pods.** Both containers write one SQLite file. The Deployment has one replica and
+- **Keep it at one replica.** Both containers write one SQLite file. The Deployment has one replica and
   uses `Recreate`, so each rollout has a short gap; the worker should retry.
 - **The data is not backed up.** The worker can upload its library again; the job history would be
-  lost. The volume is excluded from Argo CD pruning.
+  lost. Argo CD keeps the volume when its manifest or the Application is removed.
 - **Each open MCP session is a Python process** of about 30 MiB. It ends when the client closes the
   session, so clients need `terminateOnClose: true`. The 512Mi limit holds about 14 sessions.
+- **A tool call may take up to 300 s** (`mcp-config.yaml`). An agent's `RemoteMCPServer` needs a
+  `timeout` to match, or the agent gives up first.
+- **`/data` must stay writable and support file locks.** SQLite needs both, and the search code keeps
+  a lock file beside the database.
 - **Egress is closed** except DNS and the trace collector. Code that calls another site needs a
   rule in `network-policy.yaml`.
 - **The code directory is the whole ConfigMap.** A second Python file added to the generator

@@ -21,6 +21,10 @@ if args[:2] == ["token", "lookup"]:
 if args[:2] == ["kv", "get"]:
     if (state / "broken").exists():
         sys.exit("Error making API request: connection refused")
+    if (state / "warning").exists():
+        print("WARNING! something about this server", file=sys.stderr)
+    if (state / "garbled").exists():
+        sys.exit(print("not json"))
     if not secret.exists():
         print("No value found at k8s-secrets/data/rb3-songs", file=sys.stderr)
         sys.exit(2)
@@ -87,3 +91,12 @@ def test_a_read_error_never_writes(vault):
     result = vault("--rotate")
     assert result.returncode == 2 and "cannot read" in result.stderr
     assert not (vault.dir / "secret.json").exists()
+
+
+def test_a_warning_or_an_unreadable_answer_never_replaces_the_token(vault):
+    vault()
+    first = vault.secret()["worker-token"]
+    (vault.dir / "warning").touch()
+    assert vault().returncode == 0 and vault.secret()["worker-token"] == first
+    (vault.dir / "garbled").touch()
+    assert vault().returncode == 2 and vault.secret()["worker-token"] == first

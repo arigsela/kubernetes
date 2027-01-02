@@ -1,5 +1,5 @@
 ---
-# One pod, never two: both containers write one SQLite file on a ReadWriteOnce volume.
+# One replica and Recreate: both containers write one SQLite file on a ReadWriteOnce volume.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,7 +22,7 @@ spec:
         # Written by scripts/gen-rb3-songs-configmap.py, so a code change rolls the pod.
         checksum/code: "a7ceb9aca37fdc904e4111d937a097c58ae29738aa3a5d8200a39928621bdfbe"
         # sha256 of local.yaml in mcp-config.yaml; tests/rb3_songs prints the new value.
-        checksum/config: "93a0434ec74e1afe19587a67f27513e08d3fa227c4364cb35669e5214f1f5a49"
+        checksum/config: "900d13afc170749c966bbded6f8f1a20db485125d08c5d1c5b73708698065268"
         # agentgateway's metrics. Annotation only: a containerPort would be scraped twice.
         prometheus.io/scrape: "true"
         prometheus.io/port: "15020"
