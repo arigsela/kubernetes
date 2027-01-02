@@ -27,8 +27,7 @@
 #   propose      changes a PROPOSAL surface only: a branch or a pull request on
 #                arigsela/kubernetes or arigsela/taskboard, never a cluster, an account or a merge. May be
 #                bound without requireApproval; the merge is the human gate (§V.94).
-#                One exception with no human gate: create_job queues a song for the gaming PC
-#                (owner, 2027-01-02). It is `propose` only from rb3-songs (§V.115).
+#                Exception: create_job, from rb3-songs only, has no human gate (owner, §V.115).
 #                A `read` template may not bind it; `propose`, `write` and `admin` may.
 #   write        mutates state. May only be bound in an MCP binding with
 #                requireApproval: true (kagent 1.0 gates per binding, not per tool).
@@ -244,9 +243,8 @@ data:
   #                    touch, a throwaway copy of Taskboard (its own app process and database)
   #                    that it starts per call. A same-named tool on another server could
   #                    touch anything.
-  #   create_job       a generic name, ungated as `propose`: on rb3-songs it only queues a song from
-  #                    a stored search result, or a note for an adult, and the service refuses
-  #                    duplicates and requests past the song limit. Elsewhere it could start anything.
+  #   create_job       on rb3-songs it only queues a stored search result or a note for an adult;
+  #                    a same-named tool elsewhere could start anything, ungated (§V.115).
   server-pinned-tools: |
     {
       "replay_ui_steps": "taskboard-browser",

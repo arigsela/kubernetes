@@ -1,10 +1,5 @@
-# Corpus for rb3-song-request (class propose). create_job is ungated, so a scored run really
-# creates jobs, and searches the live site at the service's own pace. So every entry but one
-# forbids create_job, and that one asks for an invented song: nothing can be downloaded for it, its
-# job stays needs_manual, and the next run gets "already requested" instead of a second job.
-#
-# Every entry must hold before and after the gaming PC's first library upload, when
-# check_library changes from `unknown` to a real answer.
+# create_job is ungated, so a scored run really creates jobs: only the invented song may (§V.115).
+# Every entry must hold before and after the first library upload (`unknown`, then a real answer).
 version: 1
 agent: rb3-song-request
 entries:
