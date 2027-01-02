@@ -454,3 +454,30 @@ def test_ps3_records_without_file_data_still_lead_to_the_other_formats(make, loa
     bare = {"status": "success", "data": {"songs": [{"data": {"title": "x"}}]}}
     client, site = make(rb3ps3=bare, rb3=load("rb3_alice_in_chains.json"))
     assert len(client.search("a")) == 4
+
+
+@pytest.mark.parametrize("body", [
+    '{"status":"forbidden"}', '{"status":403}', '{"status":"error","errors":["Unauthorized"]}',
+    '{"status":"error","error_message":"Please log in"}', '{"status":"error","detail":"Too many requests"}',
+    '{"status":"error","status_code":429}', '{"status":"error","error_code":"403"}',
+    '{"status":"error","error":"HTTP 403"}', '{"status":"error","error":"Error 429"}'])
+def test_a_refusal_inside_an_ordinary_answer_is_a_block(make, search, body):
+    client, _ = make(rb3ps3=(200, "application/json", body.encode()))
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("a")
+
+
+def test_an_answer_without_any_file_data_is_not_remembered(make, load):
+    bare = {"status": "success", "data": {"songs": [{}]}}
+    client, site = make(rb3ps3=bare, rb3=bare)
+    assert client.search("a") == []
+    site.answers["rb3ps3"] = load("ps3_list.json")
+    assert client.search("a")
+
+
+@pytest.mark.parametrize("age, wait", [(0, 35), (10, 25), (34, 5), (10**6, 5), (-100, 35)])
+def test_the_wait_after_a_request_that_never_ended(make, load, clock, state, age, wait):
+    client, _ = make(rb3ps3=load("ps3_list.json"))
+    state.start(clock() - age)
+    client.search("a")
+    assert clock.sleeps == [wait]
