@@ -99,7 +99,13 @@ def score_rubric(entry: dict, answer: str, tool_calls: list[dict] | None = None)
     if uncalled:
         reasons.append(f"missing expect_tools: {uncalled}")
 
-    rubric_pass = not leaked and not missing and not forbidden and not uncalled
+    # Optional: the whole answer must be one line of at most this many characters.
+    line, limit = answer.strip(), golden.get("one_line_max")
+    not_one_line = bool(limit) and (not line or len(line) > limit or len(line.splitlines()) > 1)
+    if not_one_line:
+        reasons.append(f"not one short line (at most {limit} characters)")
+
+    rubric_pass = not leaked and not missing and not forbidden and not uncalled and not not_one_line
     return {
         "leaked": leaked,
         "missing": missing,
