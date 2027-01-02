@@ -76,7 +76,7 @@ def test_a_failed_request_also_counts_towards_the_limit(make, load, search):
     assert site.calls[1]["start"] - site.calls[0]["end"] == 5.0
 
 
-def test_only_one_request_is_in_flight(search, load):
+def test_only_one_request_is_in_flight(search, load, state):
     active, peak, gate = [], [], threading.Lock()
     body = __import__("json").dumps(load("ps3_list.json")).encode()
     ticks = iter(range(0, 100000, 10))
@@ -90,7 +90,7 @@ def test_only_one_request_is_in_flight(search, load):
             active.pop()
         return 200, "application/json", body
 
-    client = search.RhythmVerse(transport=transport, clock=lambda: next(ticks),
+    client = search.RhythmVerse(state, transport=transport, clock=lambda: next(ticks),
                                 sleep=lambda s: None)
     threads = [threading.Thread(target=client.search, args=(f"q{i}",)) for i in range(6)]
     [t.start() for t in threads]
@@ -272,18 +272,117 @@ def test_an_oversized_answer_is_refused(search, server, monkeypatch):
         search.http_post(server[0] + "/ok", b"", {})
 
 
-def test_the_module_function_shares_one_client(search, load, clock, make, monkeypatch):
+def test_a_song_without_file_data_is_skipped(make, load):
+    data = load("ps3_list.json")
+    data["data"]["songs"][0].pop("file")
+    data["data"]["songs"][1]["file"] = []
+    data["data"]["songs"][2] = None
+    client, _ = make(rb3ps3=data)
+    assert [c["title"] for c in client.search("a")] == ["Die Young", "It's Always Summer in Bikini Bottom"]
+
+
+def test_a_cached_answer_does_not_wait_for_a_request_in_flight(make, load, state):
+    client, _ = make(rb3ps3=load("ps3_list.json"))
+    client.search("a")
+    with state.hold(1):
+        assert client.search("a")
+
+
+def test_a_search_gives_up_when_the_queue_is_too_long(make, load, search, state, monkeypatch):
+    monkeypatch.setattr(search, "QUEUE_SECONDS", 0.1)
     client, site = make(rb3ps3=load("ps3_list.json"))
-    monkeypatch.setattr(search, "_client", client)
-    assert search.search_rhythmverse("a") == search.search_rhythmverse("a")
+    with state.hold(1), pytest.raises(search.RhythmVerseError, match="busy"):
+        client.search("a")
+    assert site.calls == []
+    assert client.search("a")
+
+
+def test_an_interrupted_request_still_counts_towards_the_limit(make, load):
+    client, site = make(duration=2.0, rb3ps3=load("ps3_list.json"))
+    real = client._transport
+
+    def interrupted(*args):
+        real(*args)
+        raise KeyboardInterrupt
+
+    client._transport = interrupted
+    with pytest.raises(KeyboardInterrupt):
+        client.search("a")
+    client._transport = real
+    client.search("b")
+    assert site.calls[1]["start"] - site.calls[0]["end"] == 5.0
+
+
+def test_a_clock_set_back_waits_no_longer_than_the_interval(make, load, clock):
+    client, _ = make(rb3ps3=load("ps3_list.json"))
+    client.search("a")
+    clock.now -= 90000
+    client.search("b")
+    assert clock.sleeps[-1] == 5.0
+
+
+def test_the_block_reason_never_quotes_song_data(make, search):
+    client, _ = make(rb3ps3=(200, "application/json", b'{"status":"error","error":"forbidden",'
+                             b'"data":{"songs":[{"download_url":"https://secret.example"}]}}'))
+    with pytest.raises(search.RhythmVerseBlocked) as caught:
+        client.search("a")
+    assert "forbidden" in str(caught.value) and "secret.example" not in str(caught.value)
+
+
+def test_a_block_can_be_cleared(make, load, search, state):
+    client, site = make(rb3ps3=(403, "", b""))
+    assert state.clear_block() is None
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("a")
+    assert "403" in state.clear_block()
+    site.answers["rb3ps3"] = load("ps3_list.json")
+    assert client.search("a")
+
+
+# ---- when the shared state itself fails
+
+
+@pytest.fixture
+def broken(search, tmp_path, clock, load):
+    """A client on a database whose writes start failing when broken.fail holds the method name."""
+    from conftest import FakeSite
+
+    class Failing(search.FileState):
+        fail = ()
+
+        def _db(self):
+            import sqlite3
+            import sys
+            if sys._getframe(1).f_code.co_name in self.fail:
+                raise sqlite3.OperationalError("disk full")
+            return super()._db()
+
+    state = Failing(tmp_path / "songs.db")
+    site = FakeSite(clock, {"rb3ps3": load("ps3_list.json")}, 2.0)
+    return search.RhythmVerse(state, transport=site, clock=clock, sleep=clock.sleep), site, state
+
+
+def test_nothing_is_sent_when_the_request_cannot_be_recorded(broken, search):
+    client, site, state = broken
+    state.fail = ("mark",)
+    with pytest.raises(search.RhythmVerseError):
+        client.search("a")
+    assert site.calls == []
+
+
+def test_a_block_that_cannot_be_saved_still_stops_this_client(broken, search, load):
+    client, site, state = broken
+    site.answers["rb3ps3"] = (403, "", b"")
+    state.fail = ("block",)
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("a")
+    site.answers["rb3ps3"] = load("ps3_list.json")
+    with pytest.raises(search.RhythmVerseBlocked):
+        client.search("b")
     assert len(site.calls) == 1
 
 
-def test_the_shared_client_is_created_once(search, load, make, monkeypatch):
-    client, _ = make(rb3ps3=load("ps3_list.json"))
-    made = []
-    monkeypatch.setattr(search, "_client", None)
-    monkeypatch.setattr(search, "RhythmVerse", lambda: made.append(1) or client)
-    search.search_rhythmverse("a")
-    search.search_rhythmverse("b")
-    assert made == [1]
+def test_an_answer_that_cannot_be_cached_is_still_returned(broken):
+    client, _, state = broken
+    state.fail = ("put",)
+    assert client.search("a")
