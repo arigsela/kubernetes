@@ -108,13 +108,14 @@ def test_a_failed_song_can_be_requested_again(store, queue):
     assert store.create_job(candidate_id="rv-1")["created"] is True
 
 
-def test_a_song_without_a_candidate_becomes_a_manual_job_with_our_own_link(store):
+def test_a_song_without_a_candidate_becomes_a_manual_job_a_person_can_finish(store):
     made = store.create_job(title="Wicked & Wild?", artist="Mad Season", requested_by="family-member")
     job = made["job"]
     assert (made["created"], job["status"]) == (True, "needs_manual")
-    assert job["link"].startswith("https://rhythmverse.co/")
-    assert "Wicked%20%26%20Wild%3F" in job["link"]
-    assert job["link"] in job["message"]
+    assert job["link"] == "https://rhythmverse.co/songfiles/game/rb3"
+    # RhythmVerse has no address with search text in it, so the person types what the message says.
+    for part in (job["link"], "Wicked & Wild?", "Mad Season"):
+        assert part in job["message"]
     assert store.claim() is None
     again = store.create_job(title="wicked and wild", artist="Mad Season")
     assert (again["created"], again["job"]["id"]) == (False, job["id"])
@@ -145,7 +146,7 @@ def test_only_an_https_ps3_pkg_is_queued(store, over):
 
 def test_a_candidate_link_off_rhythmverse_is_replaced_by_our_own(store):
     store.save_candidates([candidate(1, has_ps3_pkg=False, source_page="https://evil.example/x")])
-    assert store.create_job(candidate_id="rv-1")["job"]["link"].startswith("https://rhythmverse.co/")
+    assert store.create_job(candidate_id="rv-1")["job"]["link"] == rb3.BROWSE_PAGE
 
 
 # ---- the protocol

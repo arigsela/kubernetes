@@ -33,7 +33,7 @@ def candidate(n=1, **over):
     return {"candidate_id": f"rv-{n}", "title": f"Song {n}", "artist": "Mad Season", "charter": "someone",
             "instruments": {"vocals": "pitched"}, "audio_type": "multitrack", "downloads": 10, "has_ps3_pkg": True,
             "source_page": f"https://rhythmverse.co/song/{n}", "download_url": f"https://files.example/{n}.pkg",
-            "updated_at": "2026-01-01", **over}
+            "updated_at": "2026-01-01", "file_name": f"song{n}_US.pkg", "pro_drums": None, **over}
 
 
 @pytest.fixture
