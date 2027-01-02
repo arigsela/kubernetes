@@ -55,3 +55,32 @@ def test_a_real_job_stops_the_run_before_the_library_is_replaced(live, store, qu
     result = simulate("--url", live, "--replace-library")
     assert result.returncode == 1 and job in result.stdout
     assert store.library_count() == 1 and store.get_job(job)["status"] == "claimed"
+
+
+def test_a_lost_reply_still_removes_the_invented_songs(live, store, monkeypatch):
+    real, lost = store.replace_library, []
+
+    def drop_the_first_reply(songs):
+        count = real(songs)
+        if not lost:
+            lost.append(count)
+            raise ConnectionResetError("the reply is lost after the commit")
+        return count
+
+    monkeypatch.setattr(store, "replace_library", drop_the_first_reply)
+    result = simulate("--url", live, "--replace-library")
+    assert result.returncode == 1 and lost == [8000]
+    assert store.library_count() == 0
+
+
+def test_a_library_it_cannot_empty_is_reported(live, store, monkeypatch):
+    real = store.replace_library
+
+    def refuse_the_empty_list(songs):
+        if not songs:
+            raise RuntimeError("down")
+        return real(songs)
+
+    monkeypatch.setattr(store, "replace_library", refuse_the_empty_list)
+    result = simulate("--url", live, "--replace-library")
+    assert result.returncode == 1 and "invented songs may still be in the library" in result.stdout

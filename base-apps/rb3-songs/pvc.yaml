@@ -7,8 +7,9 @@ metadata:
   labels:
     app: rb3-songs
   annotations:
-    # local-path reclaims Delete, so a prune would destroy the job history (§V.19).
-    argocd.argoproj.io/sync-options: Prune=false
+    # local-path reclaims Delete, so losing this claim destroys the job history (§V.19). Prune covers
+    # a removed manifest, Delete a removed Application.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   accessModes:
     - ReadWriteOnce

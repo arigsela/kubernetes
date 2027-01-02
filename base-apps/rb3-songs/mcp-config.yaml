@@ -22,6 +22,9 @@ data:
                       pathPrefix: /mcp
                 # A tool added to the script stays hidden until it is named here.
                 policies:
+                  # Unset, a tool call ends after 10 s (HTTP 504); requestTimeout does not change that.
+                  timeout:
+                    backendRequestTimeout: 300s
                   mcpAuthorization:
                     rules:
                       - allow: >-

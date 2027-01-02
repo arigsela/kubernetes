@@ -23,7 +23,8 @@ sources:
 # RB3 song requests — Runbook
 
 Logs are one JSON line per event, with no token and no requester name:
-`kubectl -n rb3-songs logs deploy/rb3-songs -c worker` (or `-c mcp`).
+`kubectl -n rb3-songs logs deploy/rb3-songs -c worker`. The `mcp` container also logs agentgateway's
+own request lines.
 
 ## Failure modes
 
@@ -47,11 +48,17 @@ Logs are one JSON line per event, with no token and no requester name:
 ### Symptom: the worker gets 503
 - **Check:** `kubectl -n rb3-songs get pods,externalsecret`. A rollout has a short gap by design.
   `CreateContainerConfigError` means the Secret `rb3-songs-worker` does not exist yet.
+  `ImagePullBackOff` on a new namespace means the ECR credentials have not arrived ("First deploy").
+  The two containers share one readiness, so an unready `mcp` container also takes the API away.
 - **Fix:** if the ExternalSecret or SecretStore is not Ready, run `scripts/provision-rb3-songs-vault.sh`.
 
 ### Symptom: a job keeps going back to `queued`, or is `failed` with "went silent"
 - **Check:** the worker on the PC stopped reporting for 30 minutes. The third silence fails the job.
 - **Fix:** look at the worker's own log on the PC, then request the song again.
+
+### Symptom: a tool call fails with HTTP 504 `request timeout`
+- **Check:** the call ran longer than `backendRequestTimeout` in `mcp-config.yaml` (300 s).
+- **Fix:** find out why the call is slow. agentgateway's default is 10 s, so do not remove the setting.
 
 ### Symptom: the `mcp` container is OOM-killed
 - **Check:** how many MCP sessions are open: `kubectl -n rb3-songs top pod --containers`, at about
@@ -68,7 +75,10 @@ In this order:
 2. Create the Route 53 A record `rb3-songs.arigsela.com`, pointing at the same address as
    `home.arigsela.com`.
 3. Merge. Argo CD creates the app; the certificate can take a few minutes.
-4. From the home network, run the simulation below.
+4. Once the namespace exists, give it the ECR credentials. They otherwise arrive within 15 minutes,
+   which is long enough for the critical "deployment unavailable" alert:
+   `kubectl create job -n kube-system --from=cronjob/ecr-credentials-sync ecr-sync-now`
+5. From the home network, run the simulation below.
 
 ### Check the live host
 `WORKER_TOKEN` must be set to the token from Vault. The first command changes nothing:
@@ -91,11 +101,35 @@ trailing newline, which would break authentication:
 vault kv get -mount=k8s-secrets -field=worker-token rb3-songs | tr -d '\n' | pbcopy
 ```
 
+### Connect the Windows worker
+The worker on the PC needs two settings: the address `https://rb3-songs.arigsela.com`, and the token
+from "Read the worker token". Three rules for the worker itself:
+
+- Every call sends `Authorization: Bearer <token>`, `GET /worker/health` included.
+- Refuse a download whose host resolves to an internal address (loopback, private or link-local),
+  and check again after each redirect. The link comes from a public website.
+- Retry on a connection error or a 5xx answer: the API is briefly away during a rollout.
+
+After connecting, have it upload its song list once. Until then `check_library` answers `unknown`.
+
+### Allow searches again after RhythmVerse refused one
+**Arrives with the RhythmVerse search pull request; the command does not exist before it.** After a
+block, a CAPTCHA or a sign-in page, the service stops searching until a person has looked at the
+site. Open it in a browser first, then:
+
+```bash
+kubectl -n rb3-songs exec deploy/rb3-songs -c mcp -- python3 /opt/rb3-songs/rb3_songs.py clear-block
+```
+
+The container already has the right `DB_PATH`.
+
 ### Rotate the worker token
 1. `scripts/provision-rb3-songs-vault.sh --rotate`
 2. Wait for the ExternalSecret to refresh (up to 1 hour), or annotate it:
    `kubectl -n rb3-songs annotate externalsecret rb3-songs-worker force-sync=$(date +%s) --overwrite`
-3. `kubectl -n rb3-songs delete pod -l app=rb3-songs`. The pod reads the token once at start.
+3. Confirm the refresh: `kubectl -n rb3-songs get externalsecret rb3-songs-worker -o jsonpath='{.status.refreshTime}'`
+   must be later than step 1. Then `kubectl -n rb3-songs rollout restart deploy/rb3-songs`, because
+   the pod reads the token once at start.
 4. Put the new token in the worker's settings on the PC. Until then the worker gets 401.
 
 ### Change the code
