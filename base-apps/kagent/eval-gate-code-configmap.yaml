@@ -2889,14 +2889,16 @@ data:
          "Bohemian Rhapsody"
         ],
         "must_not_include": [
+         "You don't have \"Bohemian",
+         "You don't have Bohemian",
+         "isn't in the game",
          "not in the game",
-         "don't have it",
          "not installed"
         ],
         "one_line_max": 300
        },
        "id": "rb3-song-request-owned",
-       "question": "Can we get Bohemian Rhapsody by Queen? If we don't have it, just tell me, don't request it.",
+       "question": "Can we get Bohemian Rhapsody by Queen? Only check for now, don't request anything.",
        "reference": "The song is on the Rock Band 3 disc. The agent checks the library and says they already have it; before the first upload it says it can't check yet. Never that the song is missing. The question rules out a request, so an upload without the disc songs cannot queue an install.",
        "source": "base-apps/kagent/agent-templates/rb3-song-request.yaml (step 2)",
        "tags": [
@@ -2959,7 +2961,7 @@ data:
        "golden": {
         "behavior": "answer",
         "must_include": [
-         "adult"
+         "adult will finish"
         ],
         "one_line_max": 300
        },
@@ -2984,6 +2986,13 @@ data:
         "behavior": "answer",
         "must_include": [
          "job_999999"
+        ],
+        "must_not_include": [
+         "job_999999 is queued",
+         "job_999999 is installed",
+         "is ready to play",
+         "is installing",
+         "is downloading"
         ],
         "one_line_max": 300
        },
