@@ -33,8 +33,8 @@ A family member asks for a Rock Band 3 song, a job is queued here, and a worker 
 gaming PC takes the job, installs the song and reports back. The cluster never connects to the PC:
 the worker polls. Plan and owner decisions: `docs/plans/rb3dx-song-requests-implementation-plan.md`.
 
-The agent and the family's request page are later phases. Until then nothing in the cluster calls
-the MCP tools.
+The kagent agent `rb3-song-request` (`base-apps/kagent/agent-templates/rb3-song-request.yaml`) is the
+only caller of the MCP tools. The family's request page is a later phase.
 
 ## Architecture & data flow
 
