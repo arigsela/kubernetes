@@ -1,0 +1,33 @@
+---
+# The worker API, the only part with a public route (httproute.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: rb3-songs
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+spec:
+  selector:
+    app: rb3-songs
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+# The agent's tools. No authentication of its own: network-policy.yaml limits who connects.
+apiVersion: v1
+kind: Service
+metadata:
+  name: rb3-songs-mcp
+  namespace: rb3-songs
+  labels:
+    app: rb3-songs
+spec:
+  selector:
+    app: rb3-songs
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      appProtocol: kgateway.dev/mcp

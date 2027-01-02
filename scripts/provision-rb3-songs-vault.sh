@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
-# RB3 song requests: Vault provisioning for the worker token (§T.156). Same shape as
-# scripts/provision-hk-demo-vault.sh. Idempotent; --rotate replaces the token.
-#   k8s-secrets/rb3-songs        worker-token: 64 hex characters, generated HERE, never printed
-#   policy rb3-songs             read k8s-secrets/data/rb3-songs
-#   role   rb3-songs             kubernetes auth: SA eso-rb3-songs in rb3-songs, ttl 1h
-#
-#   kubectl port-forward -n vault svc/vault 8200:8200 &
-#   export VAULT_ADDR=http://127.0.0.1:8200
-#   vault login -method=oidc            # Dex; or export VAULT_TOKEN=<token>
-#   scripts/provision-rb3-songs-vault.sh
-# Run it BEFORE merging base-apps/rb3-songs/secret-store.yaml: a SecretStore whose Vault role
-# does not exist fails the whole rb3-songs app sync.
-# The Windows worker holds the same token. Reading it, and what to do after --rotate:
-# base-apps/rb3-songs/runbook.md.
+# Vault provisioning for the RB3 song worker's token (§T.156). --help has the steps.
 set -euo pipefail
+usage() {
+  cat <<'USAGE'
+scripts/provision-rb3-songs-vault.sh [--rotate]
+
+Writes, and never prints the token:
+  k8s-secrets/rb3-songs   worker-token, 64 hex characters; kept on a re-run, replaced by --rotate
+  policy rb3-songs        read k8s-secrets/data/rb3-songs
+  role   rb3-songs        kubernetes auth: SA eso-rb3-songs in rb3-songs, ttl 1h
+
+  kubectl port-forward -n vault svc/vault 8200:8200 &
+  export VAULT_ADDR=http://127.0.0.1:8200
+  vault login -method=oidc
+  scripts/provision-rb3-songs-vault.sh
+
+Run it BEFORE merging base-apps/rb3-songs/secret-store.yaml: a SecretStore whose Vault role does
+not exist fails the whole app sync. Reading the token, and the steps after --rotate:
+base-apps/rb3-songs/runbook.md.
+USAGE
+}
 MOUNT=k8s-secrets
 KEY=rb3-songs
 rotate=0
 while (($#)); do
   case "$1" in
     --rotate) rotate=1; shift ;;
+    -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
