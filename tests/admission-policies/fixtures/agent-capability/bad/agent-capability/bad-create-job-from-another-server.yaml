@@ -1,0 +1,23 @@
+# rule 2b: create_job is `propose` only when bound from rb3-songs (§V.115): another server
+# could start anything under that name, ungated. Every tool here is classified and allowed for
+# the class, so the pin is the one rule this breaks.
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: bad-create-job-from-another-server
+  namespace: kagent
+  labels:
+    capability.homelab/class: propose
+spec:
+  modelConfig:
+    name: anthropic-claude-haiku-5-5
+  systemPrompt: fixture
+  tools:
+    - mcp:
+        server:
+          kind: RemoteMCPServer
+          name: implementer
+        requireApproval: false
+        tools:
+          - get_file_contents
+          - create_job

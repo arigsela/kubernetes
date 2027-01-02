@@ -64,7 +64,8 @@ NATIVE_HEADER = """\
 #                                3. a `read` template binding any propose/write/destructive
 #                                   tool; 3b. a `propose` template binding any
 #                                   write/destructive tool (propose = branches and pull
-#                                   requests only, ungated: the merge is the gate, §V.94)
+#                                   requests, ungated: the merge is the gate, §V.94; and
+#                                   create_job from rb3-songs, the owner's choice, §V.115)
 #                                4. a `write` template binding any destructive tool
 #                                5. a write/destructive tool in an MCP binding without
 #                                   requireApproval: true. Approval is per BINDING in 1.0, so
@@ -211,7 +212,7 @@ def build_native(read: list[str], propose: list[str], write: list[str], destruct
                   tpl + "binds \" + variables.pinned.filter(n, variables.mcp.exists(b, "
                   "n in b.?tools.orValue([]) && b.?server.?name.orValue('') != variables.pinned[n]))"
                   ".map(n, n + \" from a server other than \" + variables.pinned[n]).join(\", \") + "
-                  "\": a pinned tool is read only because that one server bounds what it can "
+                  "\": a pinned tool has its class only because that one server bounds what it can "
                   "touch.\""),
             _deny("variables.cls != 'read' || "
                   + names.format(cond="!(n in variables.mutating) && !(n in variables.propose)"),

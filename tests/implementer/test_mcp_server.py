@@ -47,7 +47,8 @@ def test_loaded_tools_are_exactly_the_contract():
 
 
 def test_propose_tools_loaded_equal_the_taxonomy_propose_list():
-    assert set(IMPLEMENTER_PROPOSE_TOOLS) == set(taxonomy()["propose"])
+    # create_job belongs to another server, rb3-songs, which it is pinned to (§V.115).
+    assert set(IMPLEMENTER_PROPOSE_TOOLS) == set(taxonomy()["propose"]) - {"create_job"}
     assert set(IMPLEMENTER_READ_TOOLS) <= set(taxonomy()["read"])
 
 

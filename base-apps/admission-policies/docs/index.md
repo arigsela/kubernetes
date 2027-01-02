@@ -91,10 +91,11 @@ it on every request. Kyverno also does not state support for Kubernetes 1.36, an
     declared class, every bound tool classified, the class permits the tools, and a
     write/destructive tool sits in an MCP binding with `requireApproval: true` (approval is per
     binding in 1.0). Rule 2b: a server-pinned tool is bound only from the one RemoteMCPServer the
-    taxonomy's `server-pinned-tools` key names (a JSON object, `{tool: server}`). Today that is
+    taxonomy's `server-pinned-tools` key names (a JSON object, `{tool: server}`). Today there are two. One is
     `replay_ui_steps` from `taskboard-browser`: it clicks and types, but only in a throwaway copy
     of Taskboard that its server starts per call, so its class `read` holds only there (SPEC
-    §V.113, owner option 1). CI checks the same in `scripts/validate-agent-capability.py`
+    §V.113, owner option 1). The other is `create_job` from `rb3-songs`, `propose` and ungated by the
+    owner's decision (SPEC §V.115). CI checks the same in `scripts/validate-agent-capability.py`
     (invariant 8), and a missing `server-pinned-tools` key is an error there, as for the byo keys.
   - `agent-capability-delegation` (rules 6-7): no `subAgent` of a higher class. The policy uses
     the **AgentTemplate kind as its parameter** with `paramRef.selector: {}`, so the API server
