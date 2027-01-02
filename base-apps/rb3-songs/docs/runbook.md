@@ -16,6 +16,7 @@ sources:
   - base-apps/istio-ingress/authorizationpolicy.yaml
   - base-apps/wan-ip-monitor/cronjob.yaml
   - scripts/rb3_songs.py
+  - scripts/rb3_songs_search.py
   - scripts/provision-rb3-songs-vault.sh
   - scripts/simulate-rb3-worker.py
 ---
@@ -138,5 +139,5 @@ The container already has the right `DB_PATH`.
 4. Put the new token in the worker's settings on the PC. Until then the worker gets 401.
 
 ### Change the code
-Edit `scripts/rb3_songs.py`, run `scripts/gen-rb3-songs-configmap.py`, and commit both manifests it
+Edit `scripts/rb3_songs.py` or `scripts/rb3_songs_search.py`, run `scripts/gen-rb3-songs-configmap.py`, and commit both manifests it
 writes. The changed checksum restarts the pod.
