@@ -221,6 +221,12 @@ data:
           "interval_seconds": 300
         },
         {
+          "name": "rb3-songs",
+          "kind": "tcp",
+          "target": "rb3-songs.arigsela.com:443",
+          "interval_seconds": 300
+        },
+        {
           "name": "rollouts",
           "kind": "http",
           "target": "https://rollouts.arigsela.com/",
